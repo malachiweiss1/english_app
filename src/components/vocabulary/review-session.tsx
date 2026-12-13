@@ -91,19 +91,24 @@ export function ReviewSession() {
   const [busy, setBusy] = useState(false);
   const shownAt = useRef(Date.now());
 
-  useEffect(() => {
-    if (sessionQuery.data && queue === null) setQueue(sessionQuery.data);
-  }, [sessionQuery.data, queue]);
+  // Snapshot the session queue once it has loaded (render-phase update).
+  if (sessionQuery.data && queue === null) setQueue(sessionQuery.data);
 
   const card = queue?.[0];
   const intervals = useMemo(() => (card ? previewIntervals(card) : null), [card]);
 
-  useEffect(() => {
-    shownAt.current = Date.now();
+  // Reset the answer UI whenever a different card (or a requeued one) is shown.
+  const cardKey = card ? `${card.id}:${card.reps}` : "";
+  const [prevCardKey, setPrevCardKey] = useState(cardKey);
+  if (prevCardKey !== cardKey) {
+    setPrevCardKey(cardKey);
     setRevealed(false);
     setTyped("");
     setCheck(null);
-  }, [card?.id, card?.reps]);
+  }
+  useEffect(() => {
+    shownAt.current = Date.now();
+  }, [cardKey]);
 
   async function rate(rating: ReviewRating) {
     if (!card || busy) return;

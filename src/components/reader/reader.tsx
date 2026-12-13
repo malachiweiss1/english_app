@@ -92,16 +92,15 @@ export function Reader({ bookId }: { bookId: string }) {
   const visitedPages = useRef(new Set<number>());
   const pendingPages = useRef(0);
 
-  useEffect(() => {
-    if (settings && !prefs) {
-      setPrefs({
-        fontSize: settings.reader_font_size,
-        lineHeight: Number(settings.reader_line_height),
-        theme: settings.reader_theme as ReaderTheme,
-        font: settings.reader_font_family as "serif" | "sans",
-      });
-    }
-  }, [settings, prefs]);
+  // Initialise reader preferences from the synced settings (render-phase update, runs once).
+  if (settings && !prefs) {
+    setPrefs({
+      fontSize: settings.reader_font_size,
+      lineHeight: Number(settings.reader_line_height),
+      theme: settings.reader_theme as ReaderTheme,
+      font: settings.reader_font_family as "serif" | "sans",
+    });
+  }
 
   // ---------------------------------------------------------------- open the book
   useEffect(() => {
@@ -152,6 +151,8 @@ export function Reader({ bookId }: { bookId: string }) {
   useEffect(() => {
     if (!doc) return;
     let cancelled = false;
+    // Clear the previous section before the asynchronous load so stale content is never interactive.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setSection(null);
     doc.getSection(sectionIndex).then((s) => !cancelled && setSection(s)).catch((e) => !cancelled && setLoadError((e as Error).message));
     // Prefetch the next section for smooth navigation.

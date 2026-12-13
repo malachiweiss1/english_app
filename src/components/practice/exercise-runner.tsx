@@ -1,0 +1,422 @@
+"use client";
+
+import * as React from "react";
+import Link from "next/link";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { ArrowLeft, CheckCircle2, Lightbulb, RotateCcw, XCircle } from "lucide-react";
+import type { ExercisePrompt, ExerciseType } from "@/lib/ai/schemas";
+import { apiFetch, queryKeys, useBooks } from "@/lib/data/hooks";
+import { getReadPassage } from "@/lib/books/passage";
+import { useT } from "@/lib/i18n/context";
+import { cn } from "@/lib/utils";
+import { PageHeader } from "@/components/app/nav";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Label, NativeSelect, Textarea } from "@/components/ui/input";
+import { Badge, EmptyState, ErrorState, Progress, Spinner } from "@/components/ui/misc";
+import { aiErrorMessage } from "@/components/reader/translation-panel";
+import { speak, canSpeak } from "@/lib/reader/speech";
+
+interface ClientExercise {
+  id: string;
+  type: ExerciseType;
+  difficulty: number;
+  prompt: ExercisePrompt;
+  source_book_id: string | null;
+  reused: boolean;
+}
+
+interface Feedback {
+  explanation?: string;
+  explanation_he?: string;
+  corrected?: string;
+  alternatives?: string[];
+  criteria?: Record<string, number>;
+  mistakes?: { category: string; description: string; wrong: string; correct: string }[];
+  strengths?: string[];
+  solution?: Record<string, unknown>;
+}
+
+interface SubmitResult {
+  attemptId: string;
+  score: number;
+  isCorrect: boolean;
+  evaluatedBy: "ai" | "local";
+  feedback: Feedback;
+}
+
+const NEEDS_BOOK: ExerciseType[] = ["reading_comprehension"];
+const MIN_PASSAGE_CHARS = 400;
+
+export function ExerciseRunner({ type }: { type: ExerciseType }) {
+  const { t } = useT();
+  const queryClient = useQueryClient();
+  const { data: books } = useBooks();
+  const startedBooks = React.useMemo(
+    () => (books ?? []).filter((b) => Number(b.reading_positions?.progress ?? 0) > 0 && b.text_status !== "scanned"),
+    [books],
+  );
+  const [bookId, setBookId] = React.useState<string>("");
+  const effectiveBookId = bookId || startedBooks[0]?.id || "";
+  const needsBook = NEEDS_BOOK.includes(type);
+
+  const [exercise, setExercise] = React.useState<ClientExercise | null>(null);
+  const [answer, setAnswer] = React.useState("");
+  const [result, setResult] = React.useState<SubmitResult | null>(null);
+  const [showHint, setShowHint] = React.useState(false);
+  const [noPassage, setNoPassage] = React.useState(false);
+  const served = React.useRef<string[]>([]);
+
+  const next = useMutation({
+    mutationFn: async () => {
+      setNoPassage(false);
+      let extra: Record<string, unknown> = {};
+      const useBookId = needsBook || type === "translation" || type === "free_writing" ? effectiveBookId || null : null;
+      if (needsBook) {
+        if (!useBookId) return null;
+        const passage = await getReadPassage(useBookId);
+        if (!passage || passage.text.length < MIN_PASSAGE_CHARS) {
+          setNoPassage(true);
+          return null;
+        }
+        extra = { passage: passage.text, passageProgress: passage.progress, chapterLabel: passage.chapterLabel };
+      }
+      const { exercise } = await apiFetch<{ exercise: ClientExercise }>("/api/exercises/next", {
+        type,
+        bookId: useBookId,
+        excludeIds: served.current.slice(-50),
+        ...extra,
+      });
+      return exercise;
+    },
+    onSuccess: (ex) => {
+      setExercise(ex);
+      setAnswer("");
+      setResult(null);
+      setShowHint(false);
+      if (ex) served.current.push(ex.id);
+    },
+  });
+
+  const submit = useMutation({
+    mutationFn: (value: string) => apiFetch<SubmitResult>("/api/exercises/submit", { exerciseId: exercise!.id, answer: value }),
+    onSuccess: (res) => {
+      setResult(res);
+      queryClient.invalidateQueries({ queryKey: queryKeys.dashboard });
+      queryClient.invalidateQueries({ queryKey: ["stats"] });
+    },
+  });
+
+  // Load the first exercise once the book list is known (comprehension needs a book).
+  const started = React.useRef(false);
+  React.useEffect(() => {
+    if (started.current || books === undefined) return;
+    started.current = true;
+    next.mutate();
+  }, [books, next]);
+
+  const header = (
+    <PageHeader
+      title={t(`practice.types.${type}`)}
+      subtitle={t(`practice.descriptions.${type}`)}
+      back={
+        <Button asChild variant="ghost" size="icon-sm" aria-label={t("common.back")}>
+          <Link href="/practice"><ArrowLeft className="rtl:rotate-180" /></Link>
+        </Button>
+      }
+    />
+  );
+
+  const bookPicker = (needsBook || type === "translation" || type === "free_writing") && startedBooks.length > 0 && (
+    <div className="mb-4 flex items-end gap-2">
+      <div className="flex-1 space-y-1">
+        <Label htmlFor="ex-book">{t("practice.chooseBook")}</Label>
+        <NativeSelect id="ex-book" value={effectiveBookId} onChange={(e) => setBookId(e.target.value)}>
+          {startedBooks.map((b) => (
+            <option key={b.id} value={b.id}>{b.title}</option>
+          ))}
+        </NativeSelect>
+      </div>
+      <Button variant="outline" onClick={() => next.mutate()} disabled={next.isPending}>
+        <RotateCcw /> {t("practice.nextExercise")}
+      </Button>
+    </div>
+  );
+
+  if (needsBook && books && startedBooks.length === 0) {
+    return (
+      <div>
+        {header}
+        <EmptyState title={t("practice.noBook")} action={<Button asChild><Link href="/library">{t("nav.library")}</Link></Button>} />
+      </div>
+    );
+  }
+
+  const submitting = submit.isPending;
+  const prompt = exercise?.prompt;
+
+  return (
+    <div className="mx-auto max-w-2xl">
+      {header}
+      {bookPicker}
+
+      {next.isPending && (
+        <Card className="flex items-center justify-center gap-3 p-10 text-muted-foreground" aria-live="polite">
+          <Spinner /> {t("practice.generating")}
+        </Card>
+      )}
+
+      {!next.isPending && next.isError && (
+        <ErrorState message={aiErrorMessage(t, next.error)} onRetry={() => next.mutate()} retryLabel={t("common.retry")} />
+      )}
+
+      {!next.isPending && noPassage && <EmptyState title={t("practice.needsReading")} action={<Button asChild><Link href={`/read/${effectiveBookId}`}>{t("library.read")}</Link></Button>} />}
+
+      {!next.isPending && !next.isError && exercise && prompt && (
+        <Card className="space-y-5 p-5" data-testid="exercise">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <Badge variant="secondary">{t("practice.level", { n: exercise.difficulty })}</Badge>
+            {exercise.reused && <Badge variant="outline">{t("practice.retry")}</Badge>}
+          </div>
+
+          <PromptView prompt={prompt} showHint={showHint} />
+
+          {!result && (
+            <AnswerInput
+              prompt={prompt}
+              answer={answer}
+              setAnswer={setAnswer}
+              disabled={submitting}
+              onSubmit={(value) => submit.mutate(value)}
+            />
+          )}
+
+          {submit.isError && <p className="text-sm text-destructive" role="alert">{aiErrorMessage(t, submit.error)}</p>}
+
+          {!result && (
+            <div className="flex flex-wrap gap-2">
+              {"hint" in prompt || "hint_he" in prompt || prompt.type === "free_writing" ? (
+                <Button variant="ghost" onClick={() => setShowHint((v) => !v)}><Lightbulb /> {t("practice.hint")}</Button>
+              ) : null}
+              <div className="flex-1" />
+              <Button variant="ghost" onClick={() => next.mutate()} disabled={submitting}>{t("common.skip")}</Button>
+              {prompt.type !== "fill_blank" && prompt.type !== "reading_comprehension" && (
+                <Button onClick={() => submit.mutate(answer)} disabled={submitting || !answer.trim()}>
+                  {submitting ? <><Spinner className="size-4" /> {t("practice.evaluating")}</> : t("common.submit")}
+                </Button>
+              )}
+            </div>
+          )}
+
+          {result && <FeedbackView prompt={prompt} result={result} answer={answer} awardsXp={!exercise.reused} />}
+
+          {result && (
+            <div className="flex justify-end">
+              <Button onClick={() => next.mutate()} autoFocus>{t("practice.nextExercise")}</Button>
+            </div>
+          )}
+        </Card>
+      )}
+    </div>
+  );
+}
+
+function PromptView({ prompt, showHint }: { prompt: ExercisePrompt; showHint: boolean }) {
+  const { t } = useT();
+  switch (prompt.type) {
+    case "translation":
+      return (
+        <div className="space-y-2">
+          <p dir="rtl" lang="he" className="font-hebrew text-xl leading-relaxed">{prompt.hebrew}</p>
+          {prompt.target_words.length > 0 && (
+            <p className="text-sm text-muted-foreground">{t("practice.target")}: {prompt.target_words.join(", ")}</p>
+          )}
+        </div>
+      );
+    case "fill_blank":
+      return (
+        <div className="space-y-2">
+          <p className="font-serif text-xl leading-relaxed">{prompt.sentence}</p>
+          {showHint && <p dir="rtl" lang="he" className="text-sm text-muted-foreground">{prompt.hint_he}</p>}
+        </div>
+      );
+    case "grammar_correction":
+      return (
+        <div className="space-y-2">
+          <p className="font-serif text-xl leading-relaxed">{prompt.incorrect}</p>
+          {showHint && <p className="text-sm text-muted-foreground">{prompt.hint}</p>}
+        </div>
+      );
+    case "sentence_construction":
+      return (
+        <div className="space-y-2">
+          <div className="flex items-center gap-2">
+            <p className="text-2xl font-semibold">{prompt.target_word}</p>
+            {canSpeak() && (
+              <Button variant="ghost" size="icon-sm" onClick={() => speak(prompt.target_word)} aria-label={t("translate.pronounce")}>🔊</Button>
+            )}
+            <Badge variant="outline">{prompt.part_of_speech}</Badge>
+          </div>
+          <p dir="rtl" lang="he" className="text-muted-foreground">{prompt.translation_he}</p>
+          <p className="text-sm text-muted-foreground">{prompt.definition_en}</p>
+          <p className="font-medium">{prompt.instruction}</p>
+        </div>
+      );
+    case "reading_comprehension":
+      return (
+        <div className="space-y-1">
+          {prompt.book_title && <p className="text-xs text-muted-foreground">{prompt.book_title}</p>}
+          <p className="text-lg font-medium leading-relaxed">{prompt.question}</p>
+        </div>
+      );
+    case "free_writing":
+      return (
+        <div className="space-y-2">
+          <p className="text-lg font-medium leading-relaxed">{prompt.task}</p>
+          <p className="text-sm text-muted-foreground">{t("practice.wordRange", { min: prompt.min_words, max: prompt.max_words })}</p>
+          {showHint && prompt.tips.length > 0 && (
+            <ul className="list-inside list-disc text-sm text-muted-foreground">{prompt.tips.map((tip) => <li key={tip}>{tip}</li>)}</ul>
+          )}
+        </div>
+      );
+  }
+}
+
+function AnswerInput({ prompt, answer, setAnswer, disabled, onSubmit }: {
+  prompt: ExercisePrompt; answer: string; setAnswer: (v: string) => void; disabled: boolean; onSubmit: (v: string) => void;
+}) {
+  const { t } = useT();
+  if (prompt.type === "fill_blank" || prompt.type === "reading_comprehension") {
+    return (
+      <div className="grid gap-2" role="group" aria-label={t("practice.yourAnswer")}>
+        {prompt.options.map((opt, i) => {
+          const value = prompt.type === "fill_blank" ? opt : String(i);
+          return (
+            <Button
+              key={`${i}-${opt}`}
+              variant="outline"
+              className="h-auto min-h-11 justify-start whitespace-normal py-2 text-start"
+              disabled={disabled}
+              onClick={() => { setAnswer(value); onSubmit(value); }}
+            >
+              <span className="me-2 font-mono text-muted-foreground">{String.fromCharCode(65 + i)}</span> {opt}
+            </Button>
+          );
+        })}
+      </div>
+    );
+  }
+  const words = (answer.trim().match(/\S+/g) ?? []).length;
+  return (
+    <div className="space-y-1">
+      <Label htmlFor="answer">{t("practice.yourAnswer")}</Label>
+      <Textarea
+        id="answer"
+        dir="ltr"
+        lang="en"
+        value={answer}
+        onChange={(e) => setAnswer(e.target.value)}
+        placeholder={t("practice.writeHere")}
+        rows={prompt.type === "free_writing" ? 10 : 3}
+        disabled={disabled}
+        autoCapitalize="sentences"
+        spellCheck={false}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && answer.trim()) onSubmit(answer);
+        }}
+      />
+      {prompt.type === "free_writing" && <p className="text-end text-xs text-muted-foreground">{t("practice.words", { n: words })}</p>}
+    </div>
+  );
+}
+
+function FeedbackView({ prompt, result, answer, awardsXp }: { prompt: ExercisePrompt; result: SubmitResult; answer: string; awardsXp: boolean }) {
+  const { t } = useT();
+  const fb = result.feedback;
+  const sol = fb.solution ?? {};
+  const good = result.isCorrect;
+
+  let correctAnswer: string | null = null;
+  if (prompt.type === "fill_blank") correctAnswer = String(sol.answer ?? "");
+  if (prompt.type === "reading_comprehension") correctAnswer = prompt.options[Number(sol.correct_index)] ?? null;
+
+  return (
+    <div className="space-y-4" aria-live="polite" data-testid="feedback">
+      <div className={cn("flex items-center gap-3 rounded-xl p-3", good ? "bg-success/12" : "bg-destructive/10")}>
+        {good ? <CheckCircle2 className="size-7 text-success" /> : <XCircle className="size-7 text-destructive" />}
+        <div className="flex-1">
+          <p className="font-semibold">{good ? t("review.correct") : t("review.incorrect")}</p>
+          <p className="text-sm text-muted-foreground">{t("practice.score")}: {result.score}/100</p>
+        </div>
+        {awardsXp && <Badge variant="xp">+{Math.max(1, Math.round(result.score / 10))} XP</Badge>}
+      </div>
+
+      {correctAnswer && !good && (
+        <p><span className="text-sm text-muted-foreground">{t("practice.correctAnswer")}: </span><strong>{correctAnswer}</strong></p>
+      )}
+      {prompt.type === "reading_comprehension" && typeof sol.quote === "string" && sol.quote && (
+        <blockquote className="border-s-4 ps-3 font-serif italic text-muted-foreground">“{sol.quote}”</blockquote>
+      )}
+
+      {fb.corrected && fb.corrected.trim() !== answer.trim() && (
+        <div>
+          <p className="text-sm text-muted-foreground">{t("practice.corrected")}</p>
+          <p className="whitespace-pre-wrap font-medium">{fb.corrected}</p>
+        </div>
+      )}
+
+      {fb.criteria && (
+        <div className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-3">
+          {Object.entries(fb.criteria).map(([k, v]) => (
+            <div key={k}>
+              <div className="flex justify-between text-xs"><span>{t(`practice.criteria.${k}`)}</span><span>{v}</span></div>
+              <Progress value={v} className="h-1.5" indicatorClassName={v >= 80 ? "bg-success" : v >= 60 ? "bg-warning" : "bg-destructive"} />
+            </div>
+          ))}
+        </div>
+      )}
+
+      {fb.mistakes && fb.mistakes.length > 0 && (
+        <div>
+          <p className="mb-1 text-sm font-semibold">{t("practice.mistakes")}</p>
+          <ul className="space-y-2">
+            {fb.mistakes.map((m, i) => (
+              <li key={i} className="rounded-lg bg-muted/60 p-2 text-sm">
+                <Badge variant="outline" className="mb-1">{t(`mistakes.${m.category}`)}</Badge>
+                {m.wrong && <p><s className="text-destructive">{m.wrong}</s> → <strong className="text-success">{m.correct}</strong></p>}
+                <p className="text-muted-foreground">{m.description}</p>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {fb.strengths && fb.strengths.length > 0 && (
+        <div>
+          <p className="mb-1 text-sm font-semibold">{t("practice.strengths")}</p>
+          <ul className="list-inside list-disc text-sm">{fb.strengths.map((s) => <li key={s}>{s}</li>)}</ul>
+        </div>
+      )}
+
+      {fb.explanation && (
+        <div>
+          <p className="mb-1 text-sm font-semibold">{t("practice.explanation")}</p>
+          <p className="text-sm">{fb.explanation}</p>
+          {fb.explanation_he && <p dir="rtl" lang="he" className="mt-1 text-sm text-muted-foreground">{fb.explanation_he}</p>}
+        </div>
+      )}
+
+      {fb.alternatives && fb.alternatives.length > 0 && (
+        <div>
+          <p className="mb-1 text-sm font-semibold">{t("practice.alternatives")}</p>
+          <ul className="space-y-1 text-sm">{fb.alternatives.map((a) => <li key={a}>• {a}</li>)}</ul>
+        </div>
+      )}
+
+      {prompt.type === "translation" && typeof sol.reference_en === "string" && (
+        <p className="text-sm"><span className="text-muted-foreground">{t("practice.reference")}: </span>{sol.reference_en}</p>
+      )}
+      <p className="text-xs text-muted-foreground">{t("practice.xpOnce")}</p>
+    </div>
+  );
+}

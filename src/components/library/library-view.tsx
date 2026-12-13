@@ -164,7 +164,7 @@ export function LibraryView() {
                   {book.completed_at && <Badge variant="success"><CheckCircle2 className="size-3" /> {t("library.finished")}</Badge>}
                   {book.text_status !== "ok" && (
                     <Badge variant="warning" title={t(book.text_status === "scanned" ? "library.scanned" : "library.partial")}>
-                      <AlertTriangle className="size-3" /> {book.text_status === "scanned" ? "Scanned" : "Partial"}
+                      <AlertTriangle className="size-3" /> {book.text_status === "scanned" ? t("library.scannedBadge") : t("library.partialBadge")}
                     </Badge>
                   )}
                   <span className="sr-only">{formatBytes(book.file_size)}</span>

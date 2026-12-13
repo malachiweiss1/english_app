@@ -66,6 +66,8 @@ export function PdfLayoutPage({
     let cancelled = false;
     let renderTask: { cancel: () => void; promise: Promise<unknown> } | null = null;
     let textLayer: { cancel: () => void } | null = null;
+    // Reset before the asynchronous page render (a new page or zoom level).
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setLoading(true);
     setMark(null);
     (async () => {

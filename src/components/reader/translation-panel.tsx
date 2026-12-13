@@ -56,7 +56,13 @@ export function TranslationPanel({
   const queryClient = useQueryClient();
   const [savedId, setSavedId] = useState<string | undefined>(savedVocabularyId);
 
-  useEffect(() => setSavedId(savedVocabularyId), [savedVocabularyId, request.surface, request.sentence]);
+  // Reset the saved state whenever a new selection is shown (render-phase update).
+  const resetKey = `${savedVocabularyId ?? ""}\u0000${request.surface}\u0000${request.sentence}`;
+  const [prevResetKey, setPrevResetKey] = useState(resetKey);
+  if (prevResetKey !== resetKey) {
+    setPrevResetKey(resetKey);
+    setSavedId(savedVocabularyId);
+  }
 
   const query = useQuery({
     queryKey: ["translate", request.surface, request.sentence],

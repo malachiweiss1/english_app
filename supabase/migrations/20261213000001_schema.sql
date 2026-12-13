@@ -41,7 +41,7 @@ create table public.daily_goals (
   goal_type text not null check (goal_type in (
     'reading_minutes', 'new_words', 'reviews', 'translations', 'comprehension', 'exercises')),
   target integer not null check (target between 1 and 1000),
-  xp_reward integer not null check (xp_reward between 0 and 500),
+  xp_reward integer not null check (xp_reward between 0 and 100),
   is_active boolean not null default true,
   sort_order smallint not null default 0,
   created_at timestamptz not null default now(),

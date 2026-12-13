@@ -38,7 +38,7 @@ export const en = {
     deleteConfirm: "Delete \"{title}\"? Your reading progress and bookmarks for it will be removed. Saved words are kept.",
     unsupported: "Unsupported file type. Use PDF, EPUB or TXT.", tooLarge: "The file is larger than 50 MB.",
     uploadFailed: "Upload failed: {message}", uploaded: "\"{title}\" added to your library.",
-    read: "Read", finished: "Finished", notStarted: "Not started", pages: "{n} pages", sections: "{n} sections",
+    read: "Read", scannedBadge: "Scanned", partialBadge: "Partial", finished: "Finished", notStarted: "Not started", pages: "{n} pages", sections: "{n} sections",
   },
   reader: {
     loading: "Opening book…", textMode: "Text", layoutMode: "Original layout", fontSize: "Font size",
@@ -177,7 +177,7 @@ export const he: Messages = {
     deleteConfirm: "למחוק את \"{title}\"? התקדמות הקריאה והסימניות שלו יימחקו. המילים השמורות יישארו.",
     unsupported: "סוג קובץ לא נתמך. השתמש ב-PDF, EPUB או TXT.", tooLarge: "הקובץ גדול מ-50MB.",
     uploadFailed: "ההעלאה נכשלה: {message}", uploaded: "\"{title}\" נוסף לספרייה.",
-    read: "קרא", finished: "הסתיים", notStarted: "טרם התחיל", pages: "{n} עמודים", sections: "{n} חלקים",
+    read: "קרא", scannedBadge: "סרוק", partialBadge: "חלקי", finished: "הסתיים", notStarted: "טרם התחיל", pages: "{n} עמודים", sections: "{n} חלקים",
   },
   reader: {
     loading: "פותח את הספר…", textMode: "טקסט", layoutMode: "פריסה מקורית", fontSize: "גודל גופן",

@@ -66,6 +66,6 @@ export async function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     // Everything except static assets, the service worker, manifest and icons.
-    "/((?!_next/static|_next/image|favicon.ico|sw.js|manifest.webmanifest|icons/|pdf.worker|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|txt|mjs)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|sw.js|manifest.webmanifest|icons/|pdfjs/|offline|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|txt|mjs)$).*)",
   ],
 };

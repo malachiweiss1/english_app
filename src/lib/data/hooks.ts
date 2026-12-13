@@ -1,4 +1,5 @@
 "use client";
+import type { GoalType } from "@/lib/gamification";
 
 import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -125,7 +126,7 @@ export interface DashboardData {
   today: Record<string, number>;
   current_streak: number;
   longest_streak: number;
-  goals: { goal_type: string; target: number; xp_reward: number; value: number }[];
+  goals: { goal_type: GoalType; target: number; xp_reward: number; value: number }[];
   due_reviews: number;
   new_cards_available: number;
   total_words: number;
