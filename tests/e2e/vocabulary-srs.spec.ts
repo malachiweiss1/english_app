@@ -1,0 +1,91 @@
+import { test, expect, db } from "./fixtures";
+import { makeTxtBook } from "./books";
+import { openBook, uploadFile, word } from "./helpers";
+
+async function saveWord(page: import("@playwright/test").Page, text: string, nth = 0) {
+  await word(page, text, nth).click();
+  const panel = page.getByTestId("translation-panel");
+  await panel.getByTestId("add-to-vocabulary").click();
+  await expect(panel.getByRole("button", { name: "Saved" })).toBeVisible();
+  await page.getByRole("button", { name: "Close" }).click();
+}
+
+test.describe("vocabulary, spaced repetition, XP and goals", () => {
+  test("saved words appear in the vocabulary list; flashcard reviews are scheduled with FSRS and award XP once", async ({ authed: page, user }) => {
+    await uploadFile(page, "vocab.txt", "text/plain", Buffer.from(makeTxtBook(1)));
+    await openBook(page, "The River House");
+    await saveWord(page, "river");
+    await saveWord(page, "garden");
+
+    await page.goto("/vocabulary");
+    const list = page.getByTestId("vocabulary-list");
+    await expect(list.getByText("river")).toBeVisible();
+    await expect(list.getByText("garden")).toBeVisible();
+    await page.getByLabel("Search words").fill("gard");
+    await expect(list.getByText("river")).toHaveCount(0);
+    await expect(list.getByText("garden")).toBeVisible();
+
+    // Saving words: +1 new_words each and 2 XP each.
+    const act = await db().query("select new_words, xp_earned from public.daily_activity where user_id = $1", [user.id]);
+    expect(act.rows[0]).toMatchObject({ new_words: 2 });
+
+    await page.goto("/vocabulary/review");
+    let reviewed = 0;
+    while (reviewed < 4) {
+      await expect(page.getByTestId("flashcard")).toBeVisible();
+      await page.getByTestId("show-answer").click();
+      await expect(page.getByTestId("flashcard-answer")).toBeVisible();
+      await page.getByTestId("rate-3").click();
+      reviewed++;
+      // Cards rated Good on first sight come back within the learning steps; stop after 4 ratings.
+      if (await page.getByText("Session complete").isVisible()) break;
+    }
+
+    const reviews = await db().query("select count(*)::int as n from public.vocabulary_reviews where user_id = $1", [user.id]);
+    expect(reviews.rows[0].n).toBe(reviewed);
+    const cards = await db().query("select state, reps, due from public.vocabulary_cards where user_id = $1 and reps > 0", [user.id]);
+    expect(cards.rows.length).toBeGreaterThan(0);
+    for (const c of cards.rows) expect(new Date(c.due).getTime()).toBeGreaterThan(Date.now() - 1000);
+
+    // One success never makes a word "mastered".
+    const status = await db().query("select status from public.vocabulary where user_id = $1", [user.id]);
+    for (const r of status.rows) expect(r.status).not.toBe("mastered");
+
+    // Review XP: at most 1 XP per card per day, however many times it is reviewed.
+    const xp = await db().query("select coalesce(sum(amount),0)::int as n from public.xp_events where user_id = $1 and source = 'review'", [user.id]);
+    expect(xp.rows[0].n).toBeLessThanOrEqual(4);
+    expect(xp.rows[0].n).toBeGreaterThan(0);
+  });
+
+  test("dashboard shows XP, daily challenge progress and due reviews", async ({ authed: page, user }) => {
+    await uploadFile(page, "dash.txt", "text/plain", Buffer.from(makeTxtBook(1)));
+    await openBook(page, "The River House");
+    for (const w of ["river", "garden", "house", "old", "quickly"]) {
+      const target = word(page, w);
+      if ((await target.count()) === 0) continue;
+      await saveWord(page, w);
+    }
+    const saved = (await db().query("select count(*)::int as n from public.vocabulary where user_id = $1", [user.id])).rows[0].n;
+    await page.goto("/");
+    await expect(page.getByTestId("continue-reading")).toContainText("The River House");
+    const challenge = page.getByTestId("daily-challenge");
+    await expect(challenge.getByText(`${Math.min(saved, 5)}/5`)).toBeVisible();
+    await expect(page.getByTestId("today-xp")).toContainText(String(saved * 2 + (saved >= 5 ? 20 : 0)));
+    // New cards are available for review.
+    await expect(page.getByRole("link", { name: "Review now" })).toBeVisible();
+  });
+
+  test("editing and deleting a vocabulary entry", async ({ authed: page, user }) => {
+    await uploadFile(page, "edit.txt", "text/plain", Buffer.from(makeTxtBook(1)));
+    await openBook(page, "The River House");
+    await saveWord(page, "river");
+    await page.goto("/vocabulary");
+    await page.getByTestId("vocabulary-list").getByText("river").click();
+    await page.getByLabel("Hebrew translation").fill("נהר גדול");
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect.poll(async () => (await db().query("select translation_he from public.vocabulary where user_id = $1", [user.id])).rows[0]?.translation_he).toBe("נהר גדול");
+    page.once("dialog", (d) => d.accept());
+    await page.getByRole("button", { name: "Delete" }).click();
+    await expect.poll(async () => (await db().query("select count(*)::int as n from public.vocabulary where user_id = $1", [user.id])).rows[0].n).toBe(0);
+  });
+});

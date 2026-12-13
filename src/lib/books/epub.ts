@@ -29,20 +29,21 @@ export function htmlToBlocks(root: Element | Document): Block[] {
   const start = root instanceof Document || "body" in root ? (root as Document).body ?? (root as Document).documentElement : root;
   const body = start.querySelector?.("body") ?? start;
 
-  const emit = (el: Element, text: string) => {
+  const emit = (el: Element, text: string, inQuote: boolean) => {
     const clean = text.replace(/\s+/g, " ").trim();
     if (!clean) return;
     const tag = el.tagName.toUpperCase();
     if (/^H[1-6]$/.test(tag)) blocks.push({ type: "h", text: clean, level: Math.min(3, Number(tag[1])) });
-    else if (tag === "BLOCKQUOTE") blocks.push({ type: "quote", text: clean });
+    else if (inQuote || tag === "BLOCKQUOTE") blocks.push({ type: "quote", text: clean });
     else blocks.push({ type: "p", text: clean });
   };
 
-  const walk = (el: Element) => {
+  const walk = (el: Element, parentInQuote = false) => {
     const tag = el.tagName.toUpperCase();
     if (SKIP_TAGS.has(tag) || SKIP_TAGS.has(el.tagName)) return;
+    const inQuote = parentInQuote || tag === "BLOCKQUOTE";
     if (!hasBlockChild(el)) {
-      emit(el, el.textContent ?? "");
+      emit(el, el.textContent ?? "", inQuote);
       return;
     }
     // Mixed content: emit loose text runs between block children as paragraphs.
@@ -54,15 +55,15 @@ export function htmlToBlocks(root: Element | Document): Block[] {
         const child = node as Element;
         const childTag = child.tagName.toUpperCase();
         if (BLOCK_TAGS.has(childTag) || hasBlockChild(child)) {
-          if (loose.trim()) emit(el.ownerDocument.createElement("p"), loose);
+          if (loose.trim()) emit(el.ownerDocument.createElement("p"), loose, inQuote);
           loose = "";
-          walk(child);
+          walk(child, inQuote);
         } else if (!SKIP_TAGS.has(childTag)) {
           loose += child.textContent ?? "";
         }
       }
     }
-    if (loose.trim()) emit(el.ownerDocument.createElement("p"), loose);
+    if (loose.trim()) emit(el.ownerDocument.createElement("p"), loose, inQuote);
   };
   walk(body as Element);
   return blocks;

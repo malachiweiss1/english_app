@@ -11,9 +11,9 @@ export default function OfflinePage() {
       <WifiOff className="size-12 text-muted-foreground" aria-hidden="true" />
       <h1 className="text-2xl font-bold">You are offline</h1>
       <p className="max-w-sm text-muted-foreground">
-        Pages you opened before, books you already downloaded and flashcards keep working. AI features need a connection.
+        Pages you opened before and books you already downloaded can still be read. Reviews and AI features need a connection.
       </p>
-      <p dir="rtl" lang="he" className="max-w-sm text-muted-foreground">אין חיבור לאינטרנט. ספרים שכבר נפתחו וכרטיסיות ממשיכים לעבוד.</p>
+      <p dir="rtl" lang="he" className="max-w-sm text-muted-foreground">אין חיבור לאינטרנט. ספרים שכבר נפתחו עדיין זמינים לקריאה.</p>
       <Link href="/" className="rounded-lg bg-primary px-4 py-2 font-medium text-primary-foreground">Try again</Link>
     </main>
   );

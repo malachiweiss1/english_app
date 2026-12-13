@@ -83,15 +83,17 @@ export function linesToBlocks(lines: Line[]): Block[] {
   const content = lines.filter((l) => !/^[\divxlc]{1,6}$/i.test(l.text));
   if (!content.length) return [];
 
+  const minX = Math.min(...content.map((l) => l.x));
+  const bodyHeight = [...content.map((l) => l.height)].sort((a, b) => a - b)[Math.floor(content.length / 2)] ?? 10;
+  const isBody = (l: Line) => l.height <= bodyHeight * 1.25;
+  // Typical line spacing, measured between consecutive body-text lines only (headings skew it).
   const gaps: number[] = [];
   for (let i = 1; i < content.length; i++) {
     const gap = content[i - 1].y - content[i].y;
-    if (gap > 0) gaps.push(gap);
+    if (gap > 0 && isBody(content[i - 1]) && isBody(content[i])) gaps.push(gap);
   }
   const sorted = [...gaps].sort((a, b) => a - b);
-  const typicalGap = sorted[Math.floor(sorted.length / 2)] ?? 14;
-  const minX = Math.min(...content.map((l) => l.x));
-  const bodyHeight = [...content.map((l) => l.height)].sort((a, b) => a - b)[Math.floor(content.length / 2)] ?? 10;
+  const typicalGap = sorted[Math.floor((sorted.length - 1) / 2)] ?? bodyHeight * 1.2;
 
   const blocks: Block[] = [];
   let paragraph: string[] = [];

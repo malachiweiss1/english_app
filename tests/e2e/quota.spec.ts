@@ -1,0 +1,55 @@
+import { test, expect, db, setAiMode } from "./fixtures";
+import { makeTxtBook } from "./books";
+import { openBook, uploadFile, word } from "./helpers";
+
+test.describe("AI quota exhaustion", () => {
+  test.afterEach(async () => setAiMode("ok"));
+
+  test("reading, saved meanings and reviews keep working when the free quota is exhausted", async ({ authed: page, user }) => {
+    await uploadFile(page, "quota.txt", "text/plain", Buffer.from(makeTxtBook(1)));
+    await openBook(page, "The River House");
+    await word(page, "river").click();
+    const panel = page.getByTestId("translation-panel");
+    await expect(panel.getByTestId("translation-he")).toHaveText("נהר");
+    await panel.getByTestId("add-to-vocabulary").click();
+    await expect(panel.getByRole("button", { name: "Saved" })).toBeVisible();
+    await page.getByRole("button", { name: "Close" }).click();
+
+    await setAiMode("quota");
+
+    // A saved word in a NEW context falls back to the saved meaning instead of failing.
+    await word(page, "river", 1).click();
+    await expect(panel.getByTestId("translation-he")).toHaveText("נהר");
+    await expect(panel.getByText(/AI unavailable/)).toBeVisible();
+    await page.getByRole("button", { name: "Close" }).click();
+
+    // An unknown word shows a clear quota message, and the reader stays usable.
+    await word(page, "frogs").click();
+    await expect(panel.getByText(/free AI quota is used up/)).toBeVisible();
+    await page.getByRole("button", { name: "Close" }).click();
+    await expect(page.getByRole("contentinfo").getByRole("button", { name: "Next" })).toBeEnabled();
+
+    // The quota state is recorded and surfaced in settings.
+    const usage = await db().query("select status from public.ai_usage where user_id = $1 and status = 'quota_exceeded'", [user.id]);
+    expect(usage.rows.length).toBeGreaterThan(0);
+    await page.goto("/settings");
+    await expect(page.getByText(/free Gemini quota is exhausted/)).toBeVisible();
+
+    // Exercises report the problem instead of failing silently…
+    await page.goto("/practice/translation");
+    await expect(page.getByText(/free AI quota is used up/)).toBeVisible();
+
+    // …while flashcard reviews work fully offline from AI.
+    await page.goto("/vocabulary/review");
+    await page.getByTestId("show-answer").click();
+    await page.getByTestId("rate-3").click();
+    await expect.poll(async () => (await db().query("select count(*)::int as n from public.vocabulary_reviews where user_id = $1", [user.id])).rows[0].n).toBe(1);
+  });
+
+  test("the app-level daily request limit blocks further AI calls", async ({ authed: page, user }) => {
+    await db().query("update public.user_settings set ai_daily_limit = 0 where user_id = $1", [user.id]);
+    const res = await page.request.post("/api/translate", { data: { selection: "river", sentence: "The house stands by the river." } });
+    expect(res.status()).toBe(429);
+    expect((await res.json()).error.code).toBe("daily_limit");
+  });
+});

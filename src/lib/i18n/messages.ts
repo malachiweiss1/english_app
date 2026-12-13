@@ -6,7 +6,7 @@ export const en = {
     cancel: "Cancel", delete: "Delete", edit: "Edit", close: "Close", search: "Search", back: "Back",
     done: "Done", next: "Next", submit: "Submit", continue: "Continue", skip: "Skip", settings: "Settings",
     signOut: "Sign out", saved: "Saved", minutes: "min", xp: "XP", of: "of", all: "All", today: "Today",
-    offline: "You are offline. Reading and reviews keep working; AI features need a connection.",
+    offline: "You are offline. Downloaded books can still be read; reviews and AI features need a connection.",
   },
   login: {
     title: "Welcome back", subtitle: "Sign in to continue your English journey.", email: "Email",
@@ -146,7 +146,7 @@ export const he: Messages = {
     cancel: "ביטול", delete: "מחק", edit: "עריכה", close: "סגור", search: "חיפוש", back: "חזרה",
     done: "סיום", next: "הבא", submit: "שלח", continue: "המשך", skip: "דלג", settings: "הגדרות",
     signOut: "התנתק", saved: "נשמר", minutes: "דק׳", xp: "XP", of: "מתוך", all: "הכול", today: "היום",
-    offline: "אין חיבור לרשת. קריאה וחזרות ממשיכות לעבוד; תכונות AI דורשות חיבור.",
+    offline: "אין חיבור לרשת. ספרים שהורדו זמינים לקריאה; חזרות ותכונות AI דורשות חיבור.",
   },
   login: {
     title: "ברוך שובך", subtitle: "התחבר כדי להמשיך במסע האנגלית שלך.", email: "אימייל",

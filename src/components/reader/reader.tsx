@@ -6,6 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTheme } from "next-themes";
 import {
   ArrowLeft, Bookmark, BookmarkPlus, ChevronLeft, ChevronRight, FileText, Languages, List, Minus, Plus, Settings2, TextSelect, Trash2,
+  FileImage,
 } from "lucide-react";
 import { toast } from "sonner";
 import { getBookFile, openBookDocument } from "@/lib/books";
@@ -544,6 +545,17 @@ export function Reader({ bookId }: { bookId: string }) {
               }}
             >
               <TextSelect />
+            </Button>
+          )}
+          {isPdf && !scanned && (
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={mode === "text" ? t("reader.layoutMode") : t("reader.textMode")}
+              title={mode === "text" ? t("reader.layoutMode") : t("reader.textMode")}
+              onClick={() => switchMode(mode === "text" ? "layout" : "text")}
+            >
+              {mode === "text" ? <FileImage /> : <FileText />}
             </Button>
           )}
           <Button variant="ghost" size="icon" aria-label={t("reader.contents")} onClick={() => setDialog("toc")}><List /></Button>

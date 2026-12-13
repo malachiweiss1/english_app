@@ -1,0 +1,157 @@
+import { test, expect, aiCalls, db, login } from "./fixtures";
+import { makePdf, makeTxtBook, paragraphsToPages, RIVER_PARAGRAPHS } from "./books";
+import { openBook, uploadFile, word } from "./helpers";
+
+test.describe("library, reader & contextual translation", () => {
+  test("TXT upload extracts metadata; words are clickable and translated in context; cache avoids repeat AI calls", async ({ authed: page, user }) => {
+    await uploadFile(page, "river-house.txt", "text/plain", Buffer.from(makeTxtBook()));
+    await expect(page.getByText("\"The River House\" added to your library.")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Read: The River House" })).toBeVisible();
+    await expect(page.getByText("Test Writer").first()).toBeVisible();
+
+    // Stored privately under the user's folder.
+    const { rows } = await db().query("select storage_path, section_count, text_status from public.books where user_id = $1", [user.id]);
+    expect(rows[0].storage_path.startsWith(`${user.id}/`)).toBe(true);
+    expect(rows[0].text_status).toBe("ok");
+    expect(rows[0].section_count).toBeGreaterThanOrEqual(3);
+
+    await openBook(page, "The River House");
+    await expect(word(page, "river")).toBeVisible();
+
+    // "bank" in the river sentence → riverbank meaning.
+    const before = await aiCalls();
+    await word(page, "bank").click();
+    const panel = page.getByTestId("translation-panel");
+    await expect(panel.getByTestId("translation-he")).toHaveText("גדה");
+    expect(await aiCalls()).toBe(before + 1);
+
+    // "bank" in the money sentence → financial meaning (context-aware cache key).
+    await word(page, "bank", 1).click();
+    await expect(panel.getByTestId("translation-he")).toHaveText("בנק");
+    expect(await aiCalls()).toBe(before + 2);
+
+    // Same word + same context again after a reload → served from the database cache, no AI call.
+    await page.reload();
+    await word(page, "bank").click();
+    await expect(panel.getByTestId("translation-he")).toHaveText("גדה");
+    expect(await aiCalls()).toBe(before + 2);
+    const cache = await db().query("select count(*)::int as n from public.translation_cache where user_id = $1", [user.id]);
+    expect(cache.rows[0].n).toBe(2);
+
+    // Save to vocabulary → every occurrence of the word is highlighted.
+    await panel.getByTestId("add-to-vocabulary").click();
+    await expect(panel.getByRole("button", { name: "Saved" })).toBeVisible();
+    await expect(page.getByTestId("reader-text").locator("span.w.saved", { hasText: /^bank$/ }).first()).toBeVisible();
+    const vocab = await db().query("select word, lemma, translation_he, source_sentence from public.vocabulary where user_id = $1", [user.id]);
+    expect(vocab.rows).toHaveLength(1);
+    expect(vocab.rows[0]).toMatchObject({ lemma: "bank", translation_he: "גדה" });
+    expect(vocab.rows[0].source_sentence).toContain("walked down to the bank");
+    const cards = await db().query("select direction from public.vocabulary_cards where user_id = $1 order by direction", [user.id]);
+    expect(cards.rows.map((r) => r.direction)).toEqual(["en_he", "he_en"]);
+
+    // The money sense is a different meaning → it can be added separately.
+    await word(page, "bank", 1).click();
+    await expect(panel.getByTestId("translation-he")).toHaveText("בנק");
+    await expect(panel.getByTestId("add-to-vocabulary")).toBeVisible();
+  });
+
+  test("multi-word selection is translated as a phrase", async ({ authed: page }) => {
+    await uploadFile(page, "phrases.txt", "text/plain", Buffer.from(makeTxtBook(1)));
+    await openBook(page, "The River House");
+    await page.getByRole("button", { name: "Phrase mode" }).click();
+    const para = page.getByTestId("reader-text").locator("p", { hasText: "looked forward to" }).first();
+    await para.locator("span.w", { hasText: /^looked$/ }).click();
+    await para.locator("span.w", { hasText: /^to$/ }).first().click(); // "looked forward to"
+    const panel = page.getByTestId("translation-panel");
+    await expect(panel).toBeVisible();
+    await expect(panel.getByTestId("translation-he")).toHaveText("ציפה ל");
+  });
+
+  test("reading position is saved and restored across reloads and devices", async ({ authed: page, user, browser }) => {
+    await uploadFile(page, "position.txt", "text/plain", Buffer.from(makeTxtBook(3)));
+    await openBook(page, "The River House");
+    await page.getByRole("contentinfo").getByRole("button", { name: "Next" }).click();
+    await expect(page.getByRole("contentinfo").getByText("2 / ")).toBeVisible();
+    await page.getByTestId("reader-text").locator("p").nth(12).scrollIntoViewIfNeeded();
+    await page.mouse.wheel(0, 400);
+    // Position is saved to the server (throttled) — wait for it.
+    await expect.poll(async () => {
+      const { rows } = await db().query("select location from public.reading_positions where user_id = $1", [user.id]);
+      return rows[0]?.location?.section;
+    }, { timeout: 20_000 }).toBe(1);
+
+    await page.reload();
+    await expect(page.getByRole("contentinfo").getByText("2 / ")).toBeVisible();
+
+    // A second "device" (fresh browser context, no local storage) resumes at the same place.
+    const other = await browser.newContext();
+    const page2 = await other.newPage();
+    await login(page2, user.email);
+    await openBook(page2, "The River House");
+    await expect(page2.getByRole("contentinfo").getByText("2 / ")).toBeVisible();
+    await other.close();
+  });
+
+  test("PDF upload: text extraction, page navigation and original layout mode", async ({ authed: page, user }) => {
+    const paragraphs = Array.from({ length: 6 }, () => RIVER_PARAGRAPHS).flat();
+    const pdf = makePdf({ pages: paragraphsToPages(paragraphs, 30), title: "A PDF Story" });
+    await uploadFile(page, "story.pdf", "application/pdf", pdf);
+    await expect(page.getByRole("link", { name: "Read: A PDF Story" })).toBeVisible();
+    const { rows } = await db().query("select page_count, text_status, author from public.books where user_id = $1", [user.id]);
+    expect(rows[0]).toMatchObject({ text_status: "ok", author: "PDF Author" });
+    expect(rows[0].page_count).toBeGreaterThan(1);
+
+    await openBook(page, "A PDF Story");
+    await expect(word(page, "river")).toBeVisible();
+    await word(page, "river").click();
+    await expect(page.getByTestId("translation-he")).toHaveText("נהר");
+    await page.getByRole("button", { name: "Close" }).click();
+
+    await page.getByRole("button", { name: "Original layout" }).click();
+    await expect(page.getByTestId("pdf-layout-page").locator("canvas")).toBeVisible();
+    await expect(page.getByTestId("pdf-layout-page").locator(".textLayer span").first()).toBeAttached();
+  });
+
+  test("scanned PDFs are detected and the user is warned (no silent failure)", async ({ authed: page, user }) => {
+    const pdf = makePdf({ pages: [Array(20).fill("x"), Array(20).fill("x")], scanned: true, title: "Scanned Book" });
+    await uploadFile(page, "scan.pdf", "application/pdf", pdf, "any");
+    await expect(page.getByText(/Scanned PDF: no selectable text/).first()).toBeVisible();
+    const { rows } = await db().query("select text_status from public.books where user_id = $1", [user.id]);
+    expect(rows[0].text_status).toBe("scanned");
+    await expect(page.getByText("Scanned", { exact: true })).toBeVisible();
+
+    await openBook(page, "Scanned Book");
+    await expect(page.getByTestId("pdf-layout-page").locator("canvas")).toBeVisible();
+  });
+
+  test("unsupported files are rejected with a message", async ({ authed: page }) => {
+    await uploadFile(page, "image.png", "image/png", Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]), "any");
+    await expect(page.getByText("Unsupported file type. Use PDF, EPUB or TXT.")).toBeVisible();
+  });
+
+  test("library search, metadata edit and delete", async ({ authed: page, user }) => {
+    // The search box appears once the library has more than three books.
+    for (const name of ["alpha", "beta", "gamma", "delta"]) {
+      await uploadFile(page, `${name}.txt`, "text/plain", Buffer.from(`The ${name} story by the river.\n\nThe old house stands by the river and the garden is green.`));
+    }
+    await expect(page.getByRole("link", { name: /Read: / })).toHaveCount(4);
+    await page.getByRole("button", { name: "Edit" }).first().click();
+    await page.getByRole("menuitem", { name: "Edit" }).click();
+    await page.getByLabel("Title").fill("Renamed Book");
+    await page.getByLabel("Author").fill("Someone");
+    await page.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByRole("link", { name: "Read: Renamed Book" })).toBeVisible();
+
+    await page.getByLabel("Search title or author").fill("nothing-matches");
+    await expect(page.getByText("No books match your search.")).toBeVisible();
+    await page.getByLabel("Search title or author").fill("someone");
+    await expect(page.getByRole("link", { name: /Read: / })).toHaveCount(1);
+    await expect(page.getByRole("link", { name: "Read: Renamed Book" })).toBeVisible();
+
+    await page.getByRole("button", { name: "Edit" }).first().click();
+    page.once("dialog", (d) => d.accept());
+    await page.getByRole("menuitem", { name: "Delete book" }).click();
+    await expect(page.getByRole("link", { name: "Read: Renamed Book" })).toHaveCount(0);
+    await expect.poll(async () => (await db().query("select count(*)::int as n from public.books where user_id = $1", [user.id])).rows[0].n).toBe(3);
+  });
+});
