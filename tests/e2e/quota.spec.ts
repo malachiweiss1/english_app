@@ -8,26 +8,26 @@ test.describe("AI quota exhaustion", () => {
   test("reading, saved meanings and reviews keep working when the free quota is exhausted", async ({ authed: page, user }) => {
     await uploadFile(page, "quota.txt", "text/plain", Buffer.from(makeTxtBook(1)));
     await openBook(page, "The River House");
-    await word(page, "river").click();
+    await word(page, "house").click(); // "The old house stands by the river."
     const panel = page.getByTestId("translation-panel");
-    await expect(panel.getByTestId("translation-he")).toHaveText("נהר");
+    await expect(panel.getByTestId("translation-he")).toHaveText("בית");
     await panel.getByTestId("add-to-vocabulary").click();
     await expect(panel.getByRole("button", { name: "Saved" })).toBeVisible();
-    await page.getByRole("button", { name: "Close" }).click();
+    await page.getByTestId("translation-panel").getByRole("button", { name: "Close", exact: true }).click();
 
     await setAiMode("quota");
 
     // A saved word in a NEW context falls back to the saved meaning instead of failing.
-    await word(page, "river", 1).click();
-    await expect(panel.getByTestId("translation-he")).toHaveText("נהר");
+    await word(page, "house", 1).click(); // "In the garden behind the house …"
+    await expect(panel.getByTestId("translation-he")).toHaveText("בית");
     await expect(panel.getByText(/AI unavailable/)).toBeVisible();
-    await page.getByRole("button", { name: "Close" }).click();
+    await page.getByTestId("translation-panel").getByRole("button", { name: "Close", exact: true }).click();
 
     // An unknown word shows a clear quota message, and the reader stays usable.
     await word(page, "frogs").click();
     await expect(panel.getByText(/free AI quota is used up/)).toBeVisible();
-    await page.getByRole("button", { name: "Close" }).click();
-    await expect(page.getByRole("contentinfo").getByRole("button", { name: "Next" })).toBeEnabled();
+    await page.getByTestId("translation-panel").getByRole("button", { name: "Close", exact: true }).click();
+    await expect(word(page, "river")).toBeVisible(); // the book stays readable
 
     // The quota state is recorded and surfaced in settings.
     const usage = await db().query("select status from public.ai_usage where user_id = $1 and status = 'quota_exceeded'", [user.id]);

@@ -7,7 +7,7 @@ async function saveWord(page: import("@playwright/test").Page, text: string, nth
   const panel = page.getByTestId("translation-panel");
   await panel.getByTestId("add-to-vocabulary").click();
   await expect(panel.getByRole("button", { name: "Saved" })).toBeVisible();
-  await page.getByRole("button", { name: "Close" }).click();
+  await page.getByTestId("translation-panel").getByRole("button", { name: "Close", exact: true }).click();
 }
 
 test.describe("vocabulary, spaced repetition, XP and goals", () => {
@@ -41,8 +41,7 @@ test.describe("vocabulary, spaced repetition, XP and goals", () => {
       if (await page.getByText("Session complete").isVisible()) break;
     }
 
-    const reviews = await db().query("select count(*)::int as n from public.vocabulary_reviews where user_id = $1", [user.id]);
-    expect(reviews.rows[0].n).toBe(reviewed);
+    await expect.poll(async () => (await db().query("select count(*)::int as n from public.vocabulary_reviews where user_id = $1", [user.id])).rows[0].n).toBe(reviewed);
     const cards = await db().query("select state, reps, due from public.vocabulary_cards where user_id = $1 and reps > 0", [user.id]);
     expect(cards.rows.length).toBeGreaterThan(0);
     for (const c of cards.rows) expect(new Date(c.due).getTime()).toBeGreaterThan(Date.now() - 1000);
@@ -60,6 +59,7 @@ test.describe("vocabulary, spaced repetition, XP and goals", () => {
   test("dashboard shows XP, daily challenge progress and due reviews", async ({ authed: page, user }) => {
     await uploadFile(page, "dash.txt", "text/plain", Buffer.from(makeTxtBook(1)));
     await openBook(page, "The River House");
+    await expect(word(page, "river")).toBeVisible();
     for (const w of ["river", "garden", "house", "old", "quickly"]) {
       const target = word(page, w);
       if ((await target.count()) === 0) continue;
@@ -69,7 +69,8 @@ test.describe("vocabulary, spaced repetition, XP and goals", () => {
     await page.goto("/");
     await expect(page.getByTestId("continue-reading")).toContainText("The River House");
     const challenge = page.getByTestId("daily-challenge");
-    await expect(challenge.getByText(`${Math.min(saved, 5)}/5`)).toBeVisible();
+    expect(saved).toBeGreaterThanOrEqual(4);
+    await expect(challenge.getByRole("listitem").filter({ hasText: "Learn 5 new words" })).toContainText(`${Math.min(saved, 5)}/5`);
     await expect(page.getByTestId("today-xp")).toContainText(String(saved * 2 + (saved >= 5 ? 20 : 0)));
     // New cards are available for review.
     await expect(page.getByRole("link", { name: "Review now" })).toBeVisible();
@@ -84,6 +85,7 @@ test.describe("vocabulary, spaced repetition, XP and goals", () => {
     await page.getByLabel("Hebrew translation").fill("נהר גדול");
     await page.getByRole("button", { name: "Save" }).click();
     await expect.poll(async () => (await db().query("select translation_he from public.vocabulary where user_id = $1", [user.id])).rows[0]?.translation_he).toBe("נהר גדול");
+    if (!(await page.getByRole("button", { name: "Delete" }).isVisible())) await page.getByTestId("vocabulary-list").getByText("river").click();
     page.once("dialog", (d) => d.accept());
     await page.getByRole("button", { name: "Delete" }).click();
     await expect.poll(async () => (await db().query("select count(*)::int as n from public.vocabulary where user_id = $1", [user.id])).rows[0].n).toBe(0);

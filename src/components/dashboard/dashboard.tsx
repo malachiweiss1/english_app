@@ -133,9 +133,11 @@ export function Dashboard() {
                 <p className="text-muted-foreground">{t("home.nothingDue")}</p>
               )}
             </div>
-            <Button asChild disabled={reviewCount === 0} variant={reviewCount > 0 ? "default" : "outline"}>
-              <Link href="/vocabulary/review">{t("home.reviewNow")}</Link>
-            </Button>
+            {reviewCount > 0 && (
+              <Button asChild>
+                <Link href="/vocabulary/review">{t("home.reviewNow")}</Link>
+              </Button>
+            )}
           </div>
         </Card>
       </div>

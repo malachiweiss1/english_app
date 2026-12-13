@@ -105,7 +105,7 @@ test.describe("library, reader & contextual translation", () => {
     await expect(word(page, "river")).toBeVisible();
     await word(page, "river").click();
     await expect(page.getByTestId("translation-he")).toHaveText("נהר");
-    await page.getByRole("button", { name: "Close" }).click();
+    await page.getByTestId("translation-panel").getByRole("button", { name: "Close", exact: true }).click();
 
     await page.getByRole("button", { name: "Original layout" }).click();
     await expect(page.getByTestId("pdf-layout-page").locator("canvas")).toBeVisible();
@@ -137,8 +137,8 @@ test.describe("library, reader & contextual translation", () => {
     await expect(page.getByRole("link", { name: /Read: / })).toHaveCount(4);
     await page.getByRole("button", { name: "Edit" }).first().click();
     await page.getByRole("menuitem", { name: "Edit" }).click();
-    await page.getByLabel("Title").fill("Renamed Book");
-    await page.getByLabel("Author").fill("Someone");
+    await page.getByRole("textbox", { name: "Title", exact: true }).fill("Renamed Book");
+    await page.getByRole("textbox", { name: "Author", exact: true }).fill("Someone");
     await page.getByRole("button", { name: "Save" }).click();
     await expect(page.getByRole("link", { name: "Read: Renamed Book" })).toBeVisible();
 
