@@ -1,7 +1,9 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import type { TypedSupabaseClient } from "@/lib/supabase/server";
-import type { Json } from "@/lib/supabase/database.types";
+import type { Json as DbJson } from "@/lib/supabase/database.types";
+
+type Json = NonNullable<DbJson>;
 import { normalizeText } from "@/lib/text/tokenize";
 import { AiError } from "./errors";
 import { generateStructured, type UsageStore } from "./generate";

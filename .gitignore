@@ -45,3 +45,6 @@ next-env.d.ts
 /playwright-report/
 /supabase/.temp/
 !.env.example
+
+# generated PDF.js assets
+/public/pdfjs/

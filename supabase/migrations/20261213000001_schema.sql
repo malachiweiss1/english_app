@@ -67,6 +67,8 @@ create table public.books (
   total_chars bigint check (total_chars >= 0),
   text_status text not null default 'ok' check (text_status in ('ok', 'partial', 'scanned')),
   toc jsonb not null default '[]'::jsonb,
+  -- Relative text length of each section (sums to 1), so progress reflects real reading.
+  section_weights jsonb,
   last_opened_at timestamptz,
   completed_at timestamptz,
   created_at timestamptz not null default now(),

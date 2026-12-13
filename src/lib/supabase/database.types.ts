@@ -73,14 +73,14 @@ isOneToOne: false
                   ]
                 },"books": {
                   Row: {
-                    "author": string | null,"completed_at": string | null,"cover_path": string | null,"created_at": string,"description": string | null,"file_size": number,"format": string,"id": string,"last_opened_at": string | null,"page_count": number | null,"section_count": number | null,"storage_path": string,"text_status": string,"title": string,"toc": NonNullable<Json>,"total_chars": number | null,"updated_at": string,"user_id": string
+                    "author": string | null,"completed_at": string | null,"cover_path": string | null,"created_at": string,"description": string | null,"file_size": number,"format": string,"id": string,"last_opened_at": string | null,"page_count": number | null,"section_count": number | null,"section_weights": Json | null,"storage_path": string,"text_status": string,"title": string,"toc": NonNullable<Json>,"total_chars": number | null,"updated_at": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "author"?: string | null,"completed_at"?: string | null,"cover_path"?: string | null,"created_at"?: string,"description"?: string | null,"file_size": number,"format": string,"id"?: string,"last_opened_at"?: string | null,"page_count"?: number | null,"section_count"?: number | null,"storage_path": string,"text_status"?: string,"title": string,"toc"?: NonNullable<Json>,"total_chars"?: number | null,"updated_at"?: string,"user_id": string
+                    "author"?: string | null,"completed_at"?: string | null,"cover_path"?: string | null,"created_at"?: string,"description"?: string | null,"file_size": number,"format": string,"id"?: string,"last_opened_at"?: string | null,"page_count"?: number | null,"section_count"?: number | null,"section_weights"?: Json | null,"storage_path": string,"text_status"?: string,"title": string,"toc"?: NonNullable<Json>,"total_chars"?: number | null,"updated_at"?: string,"user_id": string
                   }
                   Update: {
-                    "author"?: string | null,"completed_at"?: string | null,"cover_path"?: string | null,"created_at"?: string,"description"?: string | null,"file_size"?: number,"format"?: string,"id"?: string,"last_opened_at"?: string | null,"page_count"?: number | null,"section_count"?: number | null,"storage_path"?: string,"text_status"?: string,"title"?: string,"toc"?: NonNullable<Json>,"total_chars"?: number | null,"updated_at"?: string,"user_id"?: string
+                    "author"?: string | null,"completed_at"?: string | null,"cover_path"?: string | null,"created_at"?: string,"description"?: string | null,"file_size"?: number,"format"?: string,"id"?: string,"last_opened_at"?: string | null,"page_count"?: number | null,"section_count"?: number | null,"section_weights"?: Json | null,"storage_path"?: string,"text_status"?: string,"title"?: string,"toc"?: NonNullable<Json>,"total_chars"?: number | null,"updated_at"?: string,"user_id"?: string
                   }
                   Relationships: [
                     

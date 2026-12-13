@@ -286,3 +286,4 @@ export function translate(locale: Locale, key: string, vars?: Record<string, str
   if (typeof value !== "string") return key;
   return vars ? value.replace(/\{(\w+)\}/g, (_, name: string) => String(vars[name] ?? `{${name}}`)) : value;
 }
+export const LOCALE_COOKIE = "ej_lang";

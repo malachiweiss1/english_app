@@ -1,26 +1,267 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --radius: 0.85rem;
+  --background: oklch(0.985 0.004 85);
+  --foreground: oklch(0.2 0.02 265);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.2 0.02 265);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.2 0.02 265);
+  --primary: oklch(0.5 0.17 268);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.95 0.012 265);
+  --secondary-foreground: oklch(0.28 0.04 265);
+  --muted: oklch(0.955 0.008 265);
+  --muted-foreground: oklch(0.5 0.02 265);
+  --accent: oklch(0.94 0.03 268);
+  --accent-foreground: oklch(0.3 0.08 268);
+  --destructive: oklch(0.58 0.22 27);
+  --success: oklch(0.6 0.15 155);
+  --warning: oklch(0.75 0.15 70);
+  --xp: oklch(0.72 0.17 65);
+  --streak: oklch(0.66 0.21 38);
+  --border: oklch(0.91 0.01 265);
+  --input: oklch(0.9 0.01 265);
+  --ring: oklch(0.55 0.17 268);
+  --highlight: oklch(0.93 0.09 95);
+  --chart-1: oklch(0.55 0.17 268);
+  --chart-2: oklch(0.68 0.15 160);
+  --chart-3: oklch(0.72 0.16 65);
+  --chart-4: oklch(0.62 0.2 25);
+  --chart-5: oklch(0.6 0.12 220);
+}
+
+.dark {
+  --background: oklch(0.16 0.015 265);
+  --foreground: oklch(0.94 0.01 265);
+  --card: oklch(0.2 0.018 265);
+  --card-foreground: oklch(0.94 0.01 265);
+  --popover: oklch(0.22 0.018 265);
+  --popover-foreground: oklch(0.94 0.01 265);
+  --primary: oklch(0.7 0.14 270);
+  --primary-foreground: oklch(0.16 0.02 265);
+  --secondary: oklch(0.27 0.02 265);
+  --secondary-foreground: oklch(0.92 0.01 265);
+  --muted: oklch(0.25 0.015 265);
+  --muted-foreground: oklch(0.7 0.02 265);
+  --accent: oklch(0.3 0.05 268);
+  --accent-foreground: oklch(0.92 0.03 268);
+  --destructive: oklch(0.65 0.2 25);
+  --success: oklch(0.7 0.15 155);
+  --warning: oklch(0.8 0.14 75);
+  --xp: oklch(0.8 0.15 75);
+  --streak: oklch(0.72 0.19 42);
+  --border: oklch(0.3 0.02 265);
+  --input: oklch(0.33 0.02 265);
+  --ring: oklch(0.7 0.14 270);
+  --highlight: oklch(0.45 0.08 95);
+  --chart-1: oklch(0.7 0.14 270);
+  --chart-2: oklch(0.72 0.14 160);
+  --chart-3: oklch(0.8 0.15 75);
+  --chart-4: oklch(0.7 0.18 25);
+  --chart-5: oklch(0.72 0.11 220);
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-xp: var(--xp);
+  --color-streak: var(--streak);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-highlight: var(--highlight);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --font-sans: var(--font-geist-sans), var(--font-hebrew), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-literata), var(--font-hebrew), ui-serif, Georgia, serif;
+  --font-hebrew: var(--font-heebo);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    @apply bg-background text-foreground font-sans;
+    overscroll-behavior-y: none;
+  }
+  [dir="rtl"] body {
+    font-family: var(--font-heebo), var(--font-geist-sans), system-ui, sans-serif;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@utility pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+@utility pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+
+/* ---------------------------------------------------------------------------
+   Reader themes (independent of the app theme)
+   --------------------------------------------------------------------------- */
+.reader-surface {
+  --reader-bg: var(--background);
+  --reader-fg: var(--foreground);
+  --reader-muted: var(--muted-foreground);
+  --reader-saved: color-mix(in oklch, var(--highlight) 70%, transparent);
+  background: var(--reader-bg);
+  color: var(--reader-fg);
+}
+.reader-surface[data-theme="light"] {
+  --reader-bg: oklch(0.995 0 0);
+  --reader-fg: oklch(0.2 0.01 265);
+  --reader-muted: oklch(0.5 0.01 265);
+  --reader-saved: oklch(0.93 0.1 95);
+}
+.reader-surface[data-theme="sepia"] {
+  --reader-bg: oklch(0.95 0.03 80);
+  --reader-fg: oklch(0.3 0.04 60);
+  --reader-muted: oklch(0.5 0.04 60);
+  --reader-saved: oklch(0.88 0.1 85);
+}
+.reader-surface[data-theme="dark"] {
+  --reader-bg: oklch(0.14 0.01 265);
+  --reader-fg: oklch(0.86 0.01 85);
+  --reader-muted: oklch(0.62 0.01 265);
+  --reader-saved: oklch(0.42 0.08 90);
+}
+
+.reader-text .w {
+  cursor: pointer;
+  border-radius: 0.2em;
+  transition: background-color 120ms;
+}
+@media (hover: hover) {
+  .reader-text .w:hover {
+    background: color-mix(in oklch, var(--primary) 16%, transparent);
+  }
+}
+.reader-text .w.saved {
+  background: var(--reader-saved);
+  box-shadow: 0 1px 0 color-mix(in oklch, var(--reader-fg) 25%, transparent);
+}
+.reader-text .w.active {
+  background: color-mix(in oklch, var(--primary) 30%, transparent);
+  outline: 1px solid color-mix(in oklch, var(--primary) 60%, transparent);
+}
+.reader-text .w.range {
+  background: color-mix(in oklch, var(--primary) 22%, transparent);
+}
+.reader-text p {
+  margin: 0 0 0.9em;
+  text-align: start;
+  hyphens: auto;
+}
+.reader-text h1,
+.reader-text h2,
+.reader-text h3 {
+  font-weight: 700;
+  line-height: 1.3;
+  margin: 1.2em 0 0.6em;
+}
+.reader-text h1 {
+  font-size: 1.5em;
+}
+.reader-text h2 {
+  font-size: 1.3em;
+}
+.reader-text h3 {
+  font-size: 1.12em;
+}
+.reader-text blockquote {
+  margin: 0 0 0.9em;
+  padding-inline-start: 1em;
+  border-inline-start: 3px solid color-mix(in oklch, var(--reader-fg) 25%, transparent);
+  font-style: italic;
+}
+
+/* PDF.js text layer for the original-layout mode */
+.pdf-page {
+  position: relative;
+  margin: 0 auto 12px;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.15);
+  background: white;
+}
+.pdf-page canvas {
+  display: block;
+}
+.pdf-page .textLayer {
+  color-scheme: only light;
+  position: absolute;
+  text-align: initial;
+  inset: 0;
+  overflow: clip;
+  opacity: 1;
+  line-height: 1;
+  letter-spacing: normal;
+  word-spacing: normal;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  z-index: 2;
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+}
+.pdf-page .textLayer :is(span, br) {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: pointer;
+  transform-origin: 0% 0%;
+  user-select: text;
+}
+.pdf-page .textLayer > :not(.markedContent),
+.pdf-page .textLayer .markedContent span:not(.markedContent) {
+  z-index: 1;
+  --font-height: 0;
+  font-size: calc(var(--text-scale-factor) * var(--font-height));
+  --scale-x: 1;
+  --rotate: 0deg;
+  transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+}
+.pdf-page .textLayer .markedContent {
+  display: contents;
+}
+.pdf-page .textLayer ::selection {
+  background: color-mix(in oklch, var(--primary) 35%, transparent);
+}
+.pdf-word-mark {
+  position: absolute;
+  background: color-mix(in oklch, var(--primary) 30%, transparent);
+  border-radius: 2px;
+  pointer-events: none;
+  z-index: 1;
 }
