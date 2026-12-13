@@ -1,0 +1,188 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { BookmarkCheck, Check, Plus, Volume2, X } from "lucide-react";
+import { toast } from "sonner";
+import type { TranslationResult } from "@/lib/ai/schemas";
+import { apiFetch, ApiError, queryKeys } from "@/lib/data/hooks";
+import { useT } from "@/lib/i18n/context";
+import { canSpeak, speak } from "@/lib/reader/speech";
+import { saveWord } from "@/lib/vocabulary/save";
+import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { Badge, Skeleton } from "@/components/ui/misc";
+
+export interface TranslationRequest {
+  /** The exact text the reader selected. */
+  surface: string;
+  sentence: string;
+  before?: string;
+  chapterLabel?: string;
+  location?: Record<string, unknown>;
+}
+
+interface TranslateResponse {
+  result: TranslationResult;
+  source: "cache" | "ai" | "fallback";
+  fallbackContext?: string;
+}
+
+export function aiErrorMessage(t: (k: string) => string, error: unknown): string {
+  if (error instanceof ApiError) {
+    if (["not_configured", "daily_limit", "quota_exceeded", "rate_limited"].includes(error.code)) return t(`aiErrors.${error.code}`);
+    if (error.code === "network") return t("common.offline");
+    return error.message || t("aiErrors.generic");
+  }
+  return t("aiErrors.generic");
+}
+
+export function TranslationPanel({
+  request,
+  bookId,
+  savedVocabularyId,
+  savedSense,
+  onClose,
+}: {
+  request: TranslationRequest;
+  bookId?: string;
+  /** Vocabulary entry the tapped word matched (any sense). */
+  savedVocabularyId?: string;
+  /** Hebrew meaning of that saved entry, to detect a different sense in this context. */
+  savedSense?: string;
+  onClose: () => void;
+}) {
+  const { t } = useT();
+  const queryClient = useQueryClient();
+  const [savedId, setSavedId] = useState<string | undefined>(savedVocabularyId);
+
+  useEffect(() => setSavedId(savedVocabularyId), [savedVocabularyId, request.surface, request.sentence]);
+
+  const query = useQuery({
+    queryKey: ["translate", request.surface, request.sentence],
+    queryFn: () => apiFetch<TranslateResponse>("/api/translate", { selection: request.surface, sentence: request.sentence, before: request.before }),
+    staleTime: Infinity,
+    gcTime: 30 * 60_000,
+    retry: (count, error) => !(error instanceof ApiError && error.status < 500) && count < 1,
+  });
+
+  const save = useMutation({
+    mutationFn: () =>
+      saveWord({
+        surface: request.surface,
+        translation: query.data!.result,
+        sentence: request.sentence,
+        bookId,
+        chapterLabel: request.chapterLabel,
+        location: request.location,
+      }),
+    onSuccess: ({ vocabularyId }) => {
+      setSavedId(vocabularyId);
+      toast.success(t("translate.added"));
+      queryClient.invalidateQueries({ queryKey: queryKeys.vocabularyIndex });
+      queryClient.invalidateQueries({ queryKey: queryKeys.vocabulary });
+      queryClient.invalidateQueries({ queryKey: queryKeys.dashboard });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const r = query.data?.result;
+  const isSentence = r?.phrase_type === "sentence";
+  const norm = (x: string) => x.replace(/[\u0591-\u05C7]/g, "").trim();
+  // A saved word in a new sense (e.g. "bank" of a river vs. a bank account) can be saved again.
+  const differentSense = Boolean(savedId && savedId === savedVocabularyId && savedSense && r && norm(savedSense) !== norm(r.translation_he));
+  const showSaved = Boolean(savedId) && !differentSense;
+
+  return (
+    <section
+      role="dialog"
+      aria-label={request.surface}
+      data-testid="translation-panel"
+      className="fixed inset-x-0 bottom-0 z-50 mx-auto max-h-[62dvh] w-full max-w-xl overflow-y-auto rounded-t-2xl border bg-popover pb-[calc(1rem+env(safe-area-inset-bottom))] text-popover-foreground shadow-[0_-8px_30px_rgb(0_0_0/0.18)] animate-in slide-in-from-bottom-6 duration-200 sm:bottom-4 sm:rounded-2xl sm:pb-4"
+    >
+      <div className="sticky top-0 z-10 flex items-start gap-2 border-b bg-popover/95 px-4 pb-3 pt-3 backdrop-blur">
+        <div className="min-w-0 flex-1" dir="ltr">
+          <p className={cn("font-serif font-bold", request.surface.length > 40 ? "text-base" : "text-xl")} lang="en">{request.surface}</p>
+          {r && !isSentence && (
+            <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
+              {r.lemma.toLowerCase() !== request.surface.toLowerCase() && <span><span className="sr-only">{t("translate.lemma")}: </span>{r.lemma}</span>}
+              {r.ipa && <span className="font-mono text-xs">/{r.ipa.replace(/^\/|\/$/g, "")}/</span>}
+              {r.part_of_speech && <Badge variant="secondary">{r.part_of_speech}</Badge>}
+            </p>
+          )}
+        </div>
+        {canSpeak() && (
+          <Button variant="ghost" size="icon-sm" aria-label={t("translate.pronounce")} onClick={() => speak(isSentence || !r ? request.surface : r.lemma)}>
+            <Volume2 />
+          </Button>
+        )}
+        <Button variant="ghost" size="icon-sm" aria-label={t("common.close")} onClick={onClose}>
+          <X />
+        </Button>
+      </div>
+
+      <div className="space-y-3 px-4 pt-3">
+        {query.isLoading && (
+          <div className="space-y-2" aria-busy="true" aria-label={t("translate.translating")}>
+            <Skeleton className="h-7 w-2/3" />
+            <Skeleton className="h-4 w-full" />
+            <Skeleton className="h-4 w-4/5" />
+          </div>
+        )}
+
+        {query.error && (
+          <div role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
+            {aiErrorMessage(t, query.error)}
+            <Button variant="link" size="sm" className="h-auto px-1" onClick={() => query.refetch()}>{t("common.retry")}</Button>
+          </div>
+        )}
+
+        {r && (
+          <>
+            {query.data?.source === "fallback" && (
+              <p className="rounded-md bg-warning/15 px-2 py-1.5 text-xs">{t("translate.fallback")}</p>
+            )}
+            <p dir="rtl" lang="he" className="font-hebrew text-2xl font-semibold leading-snug text-primary" data-testid="translation-he">
+              {r.translation_he}
+            </p>
+            {r.alternatives_he.length > 0 && (
+              <p dir="rtl" lang="he" className="text-sm text-muted-foreground">
+                {t("translate.alternatives")} {r.alternatives_he.join(", ")}
+              </p>
+            )}
+            {!isSentence && r.definition_en && (
+              <p dir="ltr" lang="en" className="text-sm"><span className="font-medium text-muted-foreground">{t("translate.definition")}: </span>{r.definition_en}</p>
+            )}
+            {r.example_en && !isSentence && (
+              <div dir="ltr" className="rounded-lg bg-muted/60 p-3 text-sm">
+                <p lang="en" className="italic">“{r.example_en}”</p>
+                {r.example_he && <p dir="rtl" lang="he" className="mt-1 text-muted-foreground">{r.example_he}</p>}
+              </div>
+            )}
+            {r.note && <p dir="ltr" className="text-xs text-muted-foreground"><span className="font-medium">{t("translate.note")}: </span>{r.note}</p>}
+
+            {!isSentence && (
+              <div className="pt-1">
+                {showSaved ? (
+                  <Button variant="secondary" className="w-full" disabled>
+                    <BookmarkCheck /> {t("translate.saved")}
+                  </Button>
+                ) : (
+                  <Button className="w-full" size="lg" onClick={() => save.mutate()} disabled={save.isPending} data-testid="add-to-vocabulary">
+                    {save.isSuccess ? <Check /> : <Plus />} {t("translate.add")}
+                  </Button>
+                )}
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </section>
+  );
+}
