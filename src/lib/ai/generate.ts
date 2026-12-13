@@ -1,0 +1,126 @@
+import "server-only";
+import { z } from "zod";
+import { AiError } from "./errors";
+import { getAiConfig, type AiConfig } from "./config";
+import { callGemini, parseModelJson, type GeminiDeps, type GeminiMessage } from "./gemini";
+
+export type AiFeature = "translate" | "exercise_generate" | "exercise_evaluate" | "chat" | "vocabulary_enrich";
+
+export interface UsageEntry {
+  feature: AiFeature;
+  model: string;
+  status: "ok" | "error" | "quota_exceeded" | "rate_limited" | "invalid_response";
+  inputTokens?: number;
+  outputTokens?: number;
+  latencyMs?: number;
+  errorMessage?: string;
+}
+
+/** Persistence for AI request accounting (implemented over Supabase in production). */
+export interface UsageStore {
+  /** Requests that reached the provider during the current Pacific-time day. */
+  countToday(): Promise<number>;
+  countLastMinute(): Promise<number>;
+  /** True when the provider reported the daily free quota as exhausted today. */
+  quotaExhaustedToday(): Promise<boolean>;
+  /** The user's own daily limit from settings, if any. */
+  userDailyLimit(): Promise<number | null>;
+  record(entry: UsageEntry): Promise<void>;
+}
+
+export interface GenerateOptions<T> {
+  feature: AiFeature;
+  system: string;
+  messages: GeminiMessage[];
+  schema: z.ZodType<T>;
+  temperature?: number;
+  maxOutputTokens?: number;
+  store: UsageStore;
+  config?: AiConfig;
+  deps?: GeminiDeps;
+}
+
+export interface AiStatus {
+  configured: boolean;
+  model: string;
+  usedToday: number;
+  limit: number;
+  quotaExhausted: boolean;
+  available: boolean;
+}
+
+export async function getAiStatus(store: UsageStore, config: AiConfig = getAiConfig()): Promise<AiStatus> {
+  const [usedToday, userLimit, quotaExhausted] = await Promise.all([
+    store.countToday(),
+    store.userDailyLimit(),
+    store.quotaExhaustedToday(),
+  ]);
+  const limit = Math.min(config.dailyRequestLimit, userLimit ?? Number.POSITIVE_INFINITY);
+  const configured = Boolean(config.apiKey);
+  return {
+    configured,
+    model: config.model,
+    usedToday,
+    limit,
+    quotaExhausted,
+    available: configured && !quotaExhausted && usedToday < limit,
+  };
+}
+
+async function assertBudget(store: UsageStore, config: AiConfig) {
+  if (!config.apiKey) throw new AiError("not_configured", "AI features are not configured (missing GEMINI_API_KEY).");
+  const status = await getAiStatus(store, config);
+  if (status.quotaExhausted) {
+    throw new AiError("quota_exceeded", "The free Gemini quota for today is exhausted. It resets at midnight Pacific time.");
+  }
+  if (status.usedToday >= status.limit) {
+    throw new AiError("daily_limit", `The daily AI request limit (${status.limit}) has been reached.`);
+  }
+  if ((await store.countLastMinute()) >= config.requestsPerMinute) {
+    throw new AiError("rate_limited", "Too many AI requests in the last minute. Please wait a moment.", 60);
+  }
+}
+
+export async function generateStructured<T>(options: GenerateOptions<T>): Promise<{ data: T; model: string }> {
+  const config = options.config ?? getAiConfig();
+  const { store, feature } = options;
+  await assertBudget(store, config);
+
+  const jsonSchema = z.toJSONSchema(options.schema, { target: "draft-7" }) as Record<string, unknown>;
+  const onAttempt: GeminiDeps["onAttempt"] = async (a) => {
+    await store.record({
+      feature,
+      model: config.model,
+      status: a.status,
+      inputTokens: a.inputTokens,
+      outputTokens: a.outputTokens,
+      latencyMs: a.latencyMs,
+      errorMessage: a.errorMessage,
+    });
+  };
+
+  // One extra attempt if the model returns JSON that does not match the schema.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const result = await callGemini(
+      config,
+      {
+        system: options.system,
+        messages: options.messages,
+        jsonSchema,
+        temperature: options.temperature,
+        maxOutputTokens: options.maxOutputTokens,
+      },
+      { ...options.deps, onAttempt },
+    );
+    try {
+      const parsed = options.schema.safeParse(parseModelJson(result.text));
+      if (parsed.success) return { data: parsed.data, model: config.model };
+      await store.record({ feature, model: config.model, status: "invalid_response", errorMessage: parsed.error.message.slice(0, 900) });
+    } catch (error) {
+      if (!(error instanceof AiError)) throw error;
+      await store.record({ feature, model: config.model, status: "invalid_response", errorMessage: error.message });
+    }
+    if (attempt === 0) await assertBudget(store, config);
+  }
+  throw new AiError("invalid_response", "The AI returned an unexpected response. Please try again.");
+}

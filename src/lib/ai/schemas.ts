@@ -1,0 +1,156 @@
+import { z } from "zod";
+
+// ---------------------------------------------------------------------------
+// Contextual translation
+// ---------------------------------------------------------------------------
+
+export const translationSchema = z.object({
+  phrase_type: z.enum(["word", "phrasal_verb", "idiom", "collocation", "phrase", "sentence"]),
+  translation_he: z.string().min(1).max(500).describe("Hebrew translation that fits THIS context"),
+  alternatives_he: z.array(z.string().max(200)).max(3).describe("Other common Hebrew meanings, may be empty"),
+  lemma: z.string().min(1).max(200).describe("Dictionary form (base form). For phrases, the base phrase."),
+  part_of_speech: z.string().max(40).describe("noun, verb, adjective, adverb, phrasal verb, idiom, sentence, ..."),
+  definition_en: z.string().max(400).describe("Short learner-friendly English definition for this sense"),
+  example_en: z.string().max(300).describe("A new, simple example sentence using the same sense"),
+  example_he: z.string().max(300).describe("Hebrew translation of example_en"),
+  ipa: z.string().max(100).describe("IPA pronunciation of the lemma, or empty string"),
+  forms: z.array(z.string().max(60)).max(8).describe("Other inflected forms of the lemma"),
+  note: z.string().max(400).describe("Short usage/grammar note (e.g. contraction, tense), or empty string"),
+});
+export type TranslationResult = z.infer<typeof translationSchema>;
+
+// ---------------------------------------------------------------------------
+// Exercises
+// ---------------------------------------------------------------------------
+
+export const EXERCISE_TYPES = [
+  "translation",
+  "fill_blank",
+  "grammar_correction",
+  "sentence_construction",
+  "reading_comprehension",
+  "free_writing",
+] as const;
+export type ExerciseType = (typeof EXERCISE_TYPES)[number];
+export const exerciseTypeSchema = z.enum(EXERCISE_TYPES);
+
+export const MISTAKE_CATEGORIES = [
+  "verb_tense", "preposition", "article", "word_order", "spelling", "vocabulary",
+  "sentence_structure", "agreement", "punctuation", "word_choice", "other",
+] as const;
+export type MistakeCategory = (typeof MISTAKE_CATEGORIES)[number];
+
+export const translationItem = z.object({
+  hebrew: z.string().min(2).max(400),
+  reference_en: z.string().min(2).max(400),
+  alternatives_en: z.array(z.string().max(400)).max(4),
+  target_words: z.array(z.string().max(80)).max(5).describe("English vocabulary the sentence practises"),
+  skills: z.array(z.enum(MISTAKE_CATEGORIES)).max(3),
+});
+
+export const fillBlankItem = z.object({
+  sentence: z.string().min(5).max(400).describe("English sentence with exactly one blank written as ___"),
+  answer: z.string().min(1).max(80),
+  options: z.array(z.string().max(80)).length(4).describe("4 options including the answer"),
+  hint_he: z.string().max(200).describe("Hebrew meaning of the missing word"),
+  explanation: z.string().max(300),
+});
+
+export const grammarItem = z.object({
+  incorrect: z.string().min(5).max(400),
+  corrected: z.string().min(5).max(400),
+  hint: z.string().max(200).describe("Gentle hint about what to check, without giving the answer"),
+  explanation: z.string().max(400),
+  skills: z.array(z.enum(MISTAKE_CATEGORIES)).min(1).max(3),
+});
+
+export const sentenceConstructionItem = z.object({
+  target_word: z.string().min(1).max(80),
+  translation_he: z.string().max(200),
+  part_of_speech: z.string().max(40),
+  definition_en: z.string().max(300),
+  instruction: z.string().max(300).describe("Short task, e.g. 'Write a sentence about your day using ...'"),
+  example: z.string().max(400),
+});
+
+export const comprehensionItem = z.object({
+  question: z.string().min(5).max(400),
+  options: z.array(z.string().max(300)).length(4),
+  correct_index: z.number().int().min(0).max(3),
+  explanation: z.string().max(400),
+  quote: z.string().max(400).describe("Short supporting quote from the passage"),
+});
+
+export const freeWritingItem = z.object({
+  task: z.string().min(10).max(500),
+  min_words: z.number().int().min(20).max(400),
+  max_words: z.number().int().min(40).max(600),
+  tips: z.array(z.string().max(200)).max(3),
+});
+
+export const batchSchemas = {
+  translation: z.object({ items: z.array(translationItem).min(1).max(8) }),
+  fill_blank: z.object({ items: z.array(fillBlankItem).min(1).max(8) }),
+  grammar_correction: z.object({ items: z.array(grammarItem).min(1).max(8) }),
+  sentence_construction: z.object({ items: z.array(sentenceConstructionItem).min(1).max(8) }),
+  reading_comprehension: z.object({ items: z.array(comprehensionItem).min(1).max(6) }),
+  free_writing: z.object({ items: z.array(freeWritingItem).min(1).max(3) }),
+} as const;
+
+// ---------------------------------------------------------------------------
+// Evaluation
+// ---------------------------------------------------------------------------
+
+export const mistakeSchema = z.object({
+  category: z.enum(MISTAKE_CATEGORIES),
+  description: z.string().max(300),
+  wrong: z.string().max(200),
+  correct: z.string().max(200),
+});
+export type Mistake = z.infer<typeof mistakeSchema>;
+
+export const evaluationSchema = z.object({
+  score: z.number().int().min(0).max(100),
+  is_correct: z.boolean().describe("True if the answer is acceptable (meaning preserved, no serious errors)"),
+  corrected: z.string().max(1500).describe("The learner's answer minimally corrected"),
+  alternatives: z.array(z.string().max(400)).max(3).describe("Other natural ways to say it"),
+  explanation: z.string().max(800).describe("Short, encouraging explanation in simple English"),
+  explanation_he: z.string().max(600).describe("The same explanation briefly in Hebrew"),
+  criteria: z.object({
+    meaning: z.number().int().min(0).max(100),
+    grammar: z.number().int().min(0).max(100),
+    vocabulary: z.number().int().min(0).max(100),
+    naturalness: z.number().int().min(0).max(100),
+    spelling: z.number().int().min(0).max(100),
+  }),
+  mistakes: z.array(mistakeSchema).max(8),
+  strengths: z.array(z.string().max(200)).max(4),
+});
+export type Evaluation = z.infer<typeof evaluationSchema>;
+
+// ---------------------------------------------------------------------------
+// Conversation
+// ---------------------------------------------------------------------------
+
+export const chatReplySchema = z.object({
+  reply: z.string().min(1).max(3000),
+  corrections: z.array(z.object({
+    original: z.string().max(300),
+    corrected: z.string().max(300),
+    explanation: z.string().max(300),
+    category: z.enum(MISTAKE_CATEGORIES),
+  })).max(5),
+});
+export type ChatReply = z.infer<typeof chatReplySchema>;
+
+// ---------------------------------------------------------------------------
+// Client-facing exercise payloads (no solutions)
+// ---------------------------------------------------------------------------
+
+export type ExercisePrompt =
+  | { type: "translation"; hebrew: string; target_words: string[] }
+  | { type: "fill_blank"; sentence: string; options: string[]; hint_he: string }
+  | { type: "grammar_correction"; incorrect: string; hint: string }
+  | { type: "sentence_construction"; target_word: string; translation_he: string; part_of_speech: string; definition_en: string; instruction: string }
+  | { type: "reading_comprehension"; question: string; options: string[]; book_title?: string }
+  | { type: "free_writing"; task: string; min_words: number; max_words: number; tips: string[] };

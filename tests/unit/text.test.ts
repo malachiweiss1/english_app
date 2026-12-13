@@ -1,0 +1,111 @@
+import { describe, expect, it } from "vitest";
+import { cleanSelection, normalizeText, normalizeWord, tokenize } from "@/lib/text/tokenize";
+import { extractSentence } from "@/lib/text/sentence";
+import { buildVocabularyMatcher, lemmaCandidates } from "@/lib/text/lemma";
+
+const words = (text: string) => tokenize(text).filter((t) => t.kind === "word").map((t) => t.text);
+
+describe("tokenize", () => {
+  it("keeps contractions, possessives and hyphenated words intact", () => {
+    expect(words("I don't think John's well-known mother-in-law can't come.")).toEqual([
+      "I", "don't", "think", "John's", "well-known", "mother-in-law", "can't", "come",
+    ]);
+  });
+
+  it("handles typographic apostrophes and strips surrounding punctuation", () => {
+    expect(words("“It’s fine,” she said—quietly.")).toEqual(["It’s", "fine", "she", "said", "quietly"]);
+  });
+
+  it("does not treat dashes or digits as words and round-trips the text", () => {
+    const text = "In 1999 -- the end... (really?) 'quoted' words";
+    const tokens = tokenize(text);
+    expect(tokens.map((t) => t.text).join("")).toBe(text);
+    expect(words(text)).toEqual(["In", "the", "end", "really", "quoted", "words"]);
+  });
+
+  it("indexes word tokens sequentially and records offsets", () => {
+    const tokens = tokenize("Hello, world");
+    const w = tokens.filter((t) => t.kind === "word");
+    expect(w.map((t) => (t.kind === "word" ? [t.index, t.start, t.end] : null))).toEqual([[0, 0, 5], [1, 7, 12]]);
+  });
+
+  it("supports accented letters", () => {
+    expect(words("a naïve café résumé")).toEqual(["a", "naïve", "café", "résumé"]);
+  });
+
+  it("normalises words and selections", () => {
+    expect(normalizeWord("Don’t")).toBe("don't");
+    expect(cleanSelection('  "looked forward to,"  ')).toBe("looked forward to");
+    expect(normalizeText("a \n  b“c”")).toBe('a b"c"');
+  });
+});
+
+describe("extractSentence", () => {
+  const text = "Mr. Smith went to Washington. He saw the U.S. Capitol at 3.30 p.m. today! Was it big? Yes.";
+
+  it("returns the sentence containing the selection, ignoring abbreviations and decimals", () => {
+    const i = text.indexOf("Capitol");
+    expect(extractSentence(text, i, i + 7).sentence).toBe("He saw the U.S. Capitol at 3.30 p.m. today!");
+    const j = text.indexOf("Smith");
+    expect(extractSentence(text, j).sentence).toBe("Mr. Smith went to Washington.");
+  });
+
+  it("includes the previous sentence as extra context", () => {
+    const i = text.indexOf("big");
+    const ctx = extractSentence(text, i, i + 3);
+    expect(ctx.sentence).toBe("Was it big?");
+    expect(ctx.before).toContain("today!");
+  });
+
+  it("keeps closing quotes with the sentence", () => {
+    const t = '"Run!" he shouted. "Now!" She ran.';
+    expect(extractSentence(t, 1, 4).sentence).toBe('"Run!" he shouted.');
+    const i = t.indexOf("Now");
+    expect(extractSentence(t, i, i + 3).sentence).toBe('"Now!"');
+  });
+
+  it("treats paragraph breaks as boundaries", () => {
+    const t = "A heading\n\nThe first line of the chapter";
+    const i = t.indexOf("first");
+    expect(extractSentence(t, i).sentence).toBe("The first line of the chapter");
+  });
+
+  it("windows very long unpunctuated text around the selection", () => {
+    const t = Array.from({ length: 400 }, (_, k) => `word${k}`).join(" ");
+    const i = t.indexOf("word200");
+    const s = extractSentence(t, i, i + 7).sentence;
+    expect(s.length).toBeLessThanOrEqual(700);
+    expect(s).toContain("word200");
+  });
+});
+
+describe("lemmaCandidates", () => {
+  it.each([
+    ["running", "run"], ["studies", "study"], ["stopped", "stop"], ["made", "make"], ["children", "child"],
+    ["happier", "happy"], ["biggest", "big"], ["don't", "do"], ["won't", "will"], ["John's", "john"],
+    ["hoping", "hope"], ["boxes", "box"], ["went", "go"], ["quickly", "quick"], ["lying", "lie"],
+  ])("%s -> %s", (word, lemma) => {
+    expect(lemmaCandidates(word)).toContain(lemma);
+  });
+});
+
+describe("buildVocabularyMatcher", () => {
+  const matcher = buildVocabularyMatcher([
+    { id: "1", word: "ran", lemma: "run", forms: ["runs", "running"] },
+    { id: "2", word: "look forward to", lemma: "look forward to" },
+    { id: "3", word: "well-known", lemma: "well-known" },
+  ]);
+
+  it("matches inflected forms of saved words", () => {
+    expect(matcher.matchWord("Running")).toBe("1");
+    expect(matcher.matchWord("ran")).toBe("1");
+    expect(matcher.matchWord("walk")).toBeUndefined();
+    expect(matcher.matchWord("well-known")).toBe("3");
+  });
+
+  it("highlights every word of a saved multi-word phrase", () => {
+    const tokens = tokenize("We are looking forward to it.");
+    const matches = matcher.matchTokens(tokens);
+    expect([...matches.entries()]).toEqual([[2, "2"], [3, "2"], [4, "2"]]);
+  });
+});
