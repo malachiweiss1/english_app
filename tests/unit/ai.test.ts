@@ -8,7 +8,7 @@ import { translationCacheKey, validateTranslateInput } from "@/lib/ai/translate"
 import { inconsistentCorrections, sameAnswer, wordCount } from "@/lib/ai/exercises";
 
 const config: AiConfig = {
-  apiKey: "test-key", model: "gemini-test", baseUrl: "https://example.test/v1beta",
+  apiKey: "test-key", model: "gemini-test", strongModel: "", baseUrl: "https://example.test/v1beta",
   dailyRequestLimit: 5, requestsPerMinute: 3, timeoutMs: 5000, maxRetries: 2,
 };
 
@@ -18,7 +18,8 @@ function memoryStore(init: Partial<{ today: number; minute: number; exhausted: b
   const store: UsageStore = {
     countToday: async () => state.today + records.filter((r) => r.status !== "invalid_response").length,
     countLastMinute: async () => state.minute,
-    quotaExhaustedToday: async () => state.exhausted || records.some((r) => r.status === "quota_exceeded"),
+    quotaExhaustedToday: async (model?: string) =>
+      state.exhausted || records.some((r) => r.status === "quota_exceeded" && (!model || r.model === model)),
     userDailyLimit: async () => state.userLimit,
     record: async (e) => { records.push(e); },
   };
@@ -145,6 +146,33 @@ describe("generateStructured", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const status = await getAiStatus(store, config);
     expect(status.available).toBe(false);
+  });
+
+  it("tries the strong model first and falls back to the main free model when it is unavailable", async () => {
+    const { store, records } = memoryStore();
+    const strong = { ...config, strongModel: "gemini-strong" };
+    const urls: string[] = [];
+    const fetchMock = vi.fn(async (url: string | URL | Request) => {
+      urls.push(String(url));
+      return String(url).includes("gemini-strong") ? quota(true) : ok({ answer: "ok" });
+    });
+    const first = await generateStructured({ feature: "translate", system: "s", messages: [], schema, store, config: strong, preferStrong: true, deps: { fetch: fetchMock, sleep: noSleep } });
+    expect(first.model).toBe("gemini-test");
+    // The strong model's quota is out for today: it is skipped without a call, the main model still works.
+    const second = await generateStructured({ feature: "translate", system: "s", messages: [], schema, store, config: strong, preferStrong: true, deps: { fetch: fetchMock, sleep: noSleep } });
+    expect(second.model).toBe("gemini-test");
+    expect(urls.filter((u) => u.includes("gemini-strong"))).toHaveLength(1);
+    expect((await getAiStatus(store, strong)).available).toBe(true);
+    expect(records.find((r) => r.status === "quota_exceeded")?.model).toBe("gemini-strong");
+  });
+
+  it("uses the strong model when it answers", async () => {
+    const { store } = memoryStore();
+    const result = await generateStructured({
+      feature: "translate", system: "s", messages: [], schema, store, config: { ...config, strongModel: "gemini-strong" }, preferStrong: true,
+      deps: { fetch: async () => ok({ answer: "ok" }), sleep: noSleep },
+    });
+    expect(result.model).toBe("gemini-strong");
   });
 
   it("applies the per-minute limit", async () => {

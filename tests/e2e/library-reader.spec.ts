@@ -63,7 +63,7 @@ test.describe("library, reader & contextual translation", () => {
     await expect(page.getByTestId("reader-text").locator("span.w.saved")).toHaveCount(0);
   });
 
-  test("multi-word selection is translated as a phrase", async ({ authed: page }) => {
+  test("multi-word selection is translated as a phrase", async ({ authed: page, user }) => {
     await uploadFile(page, "phrases.txt", "text/plain", Buffer.from(makeTxtBook(1)));
     await openBook(page, "The River House");
     await page.getByRole("button", { name: "Phrase mode" }).click();
@@ -72,6 +72,15 @@ test.describe("library, reader & contextual translation", () => {
     await para.locator("span.w", { hasText: /^to$/ }).first().click(); // "looked forward to"
     const panel = page.getByTestId("translation-panel");
     await expect(panel).toBeVisible();
+    await expect(panel.getByTestId("translation-he")).toHaveText("ציפה ל");
+    // Phrases go to the stronger free model.
+    const model = async () => (await db().query("select model from public.ai_usage where user_id = $1 and feature = 'translate' order by created_at desc limit 1", [user.id])).rows[0]?.model;
+    expect(await model()).toBe("gemini-flash-latest");
+
+    // "Translate again" asks the model afresh instead of using the cache.
+    const before = await aiCalls();
+    await panel.getByTestId("retranslate").click();
+    await expect.poll(aiCalls).toBe(before + 1);
     await expect(panel.getByTestId("translation-he")).toHaveText("ציפה ל");
   });
 

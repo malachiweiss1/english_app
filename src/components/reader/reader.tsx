@@ -101,7 +101,8 @@ export function Reader({ bookId }: { bookId: string }) {
   const winRef = useRef<ScrollWindow | null>(null);
   const loadedRef = useRef<Record<number, Section>>({});
   const extending = useRef(false);
-  const scrollAnchor = useRef<{ el: Element; top: number } | null>(null);
+  /** The paragraph at the top of the view and its position in the document (not the viewport). */
+  const scrollAnchor = useRef<{ el: Element; docTop: number } | null>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const sessionId = useMemo(() => crypto.randomUUID(), []);
   const counter = useRef<ActiveTimeCounter | null>(null);
@@ -217,7 +218,7 @@ export function Reader({ bookId }: { bookId: string }) {
       else lo = mid + 1;
     }
     const el = blocks[lo] ?? sectionEl;
-    scrollAnchor.current = { el, top: el.getBoundingClientRect().top };
+    scrollAnchor.current = { el, docTop: el.getBoundingClientRect().top + window.scrollY };
     setViewSection(Number(sectionEl.dataset.section));
   }, []);
 
@@ -284,11 +285,14 @@ export function Reader({ bookId }: { bookId: string }) {
   const keepScrollAnchor = useCallback(() => {
     const a = scrollAnchor.current;
     if (!a || !a.el.isConnected) return;
-    const delta = a.el.getBoundingClientRect().top - a.top;
-    if (Math.abs(delta) > 0.5) {
-      selfScrollAt.current = performance.now();
-      window.scrollBy(0, delta);
-    }
+    // Compare document positions, so scrolling since the anchor was measured (iOS reports scroll
+    // events late during momentum) is never mistaken for a layout shift and "corrected" back.
+    const docTop = a.el.getBoundingClientRect().top + window.scrollY;
+    const delta = docTop - a.docTop;
+    if (Math.abs(delta) < 1) return;
+    a.docTop = docTop;
+    selfScrollAt.current = performance.now();
+    window.scrollBy(0, delta);
   }, []);
 
   // The reader restores its own position (the mark); the browser's scroll restoration would fight it.

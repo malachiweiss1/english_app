@@ -2,13 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BookmarkCheck, Check, Plus, Trash2, Volume2, X } from "lucide-react";
+import { BookmarkCheck, Check, Plus, RefreshCw, Trash2, Volume2, X } from "lucide-react";
 import { toast } from "sonner";
 import type { TranslationResult } from "@/lib/ai/schemas";
 import { apiFetch, ApiError, queryKeys } from "@/lib/data/hooks";
 import { useT } from "@/lib/i18n/context";
 import { canSpeak, speak } from "@/lib/reader/speech";
-import { removeWord, saveWord } from "@/lib/vocabulary/save";
+import { removeWord, saveWord, updateSavedMeaning } from "@/lib/vocabulary/save";
 import { countWords } from "@/lib/text/tokenize";
 import { textDir } from "@/lib/text/direction";
 import { quoted } from "@/lib/text/quote";
@@ -100,6 +100,21 @@ export function TranslationPanel({
       invalidateVocabulary();
     },
     onError: (e: Error) => toast.error(e.message),
+  });
+
+  // "Translate again": a fresh answer from the stronger model, replacing the cached one.
+  const retranslate = useMutation({
+    mutationFn: () =>
+      apiFetch<TranslateResponse>("/api/translate", { selection: request.surface, sentence: request.sentence, before: request.before, retry: true }),
+    onSuccess: async (res) => {
+      queryClient.setQueryData(["translate", request.surface, request.sentence], res);
+      // A word saved automatically from the rejected translation takes the new meaning.
+      if (savedId && autoSaved.current === resetKey) {
+        await updateSavedMeaning(savedId, res.result).catch(() => undefined);
+        invalidateVocabulary();
+      }
+    },
+    onError: (e: Error) => toast.error(aiErrorMessage(t, e)),
   });
 
   const remove = useMutation({
@@ -206,6 +221,18 @@ export function TranslationPanel({
                 <p className="mb-1 text-sm font-semibold">{t("translate.wordFamily")}</p>
                 <WordFamily items={r.word_family} />
               </div>
+            )}
+            {query.data?.source !== "fallback" && (
+              <Button
+                variant="link"
+                size="sm"
+                className="h-auto px-0 text-xs text-muted-foreground"
+                onClick={() => retranslate.mutate()}
+                disabled={retranslate.isPending}
+                data-testid="retranslate"
+              >
+                <RefreshCw className={cn(retranslate.isPending && "animate-spin")} /> {t("translate.again")}
+              </Button>
             )}
             {r.note && <p dir={textDir(r.note)} className="text-xs text-muted-foreground"><span className="font-medium">{t("translate.note")}: </span>{r.note}</p>}
 

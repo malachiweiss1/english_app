@@ -32,12 +32,15 @@ export function createSupabaseUsageStore(supabase: TypedSupabaseClient, userId: 
       if (error) throw error;
       return count ?? 0;
     },
-    async quotaExhaustedToday() {
-      const { count, error } = await supabase
+    async quotaExhaustedToday(model?: string) {
+      let query = supabase
         .from("ai_usage")
         .select("id", { count: "exact", head: true })
         .eq("quota_date", pacificDate())
         .eq("status", "quota_exceeded");
+      // Free-tier quotas are per model: the strong model running out must not block the main one.
+      if (model) query = query.eq("model", model);
+      const { count, error } = await query;
       if (error) throw error;
       return (count ?? 0) > 0;
     },

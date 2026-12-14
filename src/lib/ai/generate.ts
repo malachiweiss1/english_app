@@ -22,7 +22,7 @@ export interface UsageStore {
   countToday(): Promise<number>;
   countLastMinute(): Promise<number>;
   /** True when the provider reported the daily free quota as exhausted today. */
-  quotaExhaustedToday(): Promise<boolean>;
+  quotaExhaustedToday(model?: string): Promise<boolean>;
   /** The user's own daily limit from settings, if any. */
   userDailyLimit(): Promise<number | null>;
   record(entry: UsageEntry): Promise<void>;
@@ -38,6 +38,8 @@ export interface GenerateOptions<T> {
   store: UsageStore;
   config?: AiConfig;
   deps?: GeminiDeps;
+  /** Try the configured strong model first (falls back to the main model). */
+  preferStrong?: boolean;
 }
 
 export interface AiStatus {
@@ -53,7 +55,7 @@ export async function getAiStatus(store: UsageStore, config: AiConfig = getAiCon
   const [usedToday, userLimit, quotaExhausted] = await Promise.all([
     store.countToday(),
     store.userDailyLimit(),
-    store.quotaExhaustedToday(),
+    store.quotaExhaustedToday(config.model),
   ]);
   const limit = Math.min(config.dailyRequestLimit, userLimit ?? Number.POSITIVE_INFINITY);
   const configured = Boolean(config.apiKey);
@@ -81,9 +83,26 @@ async function assertBudget(store: UsageStore, config: AiConfig) {
   }
 }
 
+/** Errors after which the main model is tried instead of the strong one. */
+const STRONG_FALLBACK_CODES = new Set(["model_not_found", "quota_exceeded", "rate_limited", "upstream_error", "timeout", "invalid_response"]);
+
 export async function generateStructured<T>(options: GenerateOptions<T>): Promise<{ data: T; model: string }> {
   const config = options.config ?? getAiConfig();
-  const { store, feature } = options;
+  if (options.preferStrong && config.strongModel && config.strongModel !== config.model && config.apiKey) {
+    if (!(await options.store.quotaExhaustedToday(config.strongModel))) {
+      try {
+        return await generateWith({ ...options, config: { ...config, model: config.strongModel } });
+      } catch (error) {
+        if (!(error instanceof AiError) || !STRONG_FALLBACK_CODES.has(error.code)) throw error;
+        // Only free-tier models are ever used: fall back to the main free model, never to a paid one.
+      }
+    }
+  }
+  return generateWith({ ...options, config });
+}
+
+async function generateWith<T>(options: GenerateOptions<T> & { config: AiConfig }): Promise<{ data: T; model: string }> {
+  const { store, feature, config } = options;
   await assertBudget(store, config);
 
   const jsonSchema = z.toJSONSchema(options.schema, { target: "draft-7" }) as Record<string, unknown>;

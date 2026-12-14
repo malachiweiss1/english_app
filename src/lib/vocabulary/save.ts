@@ -92,3 +92,18 @@ export async function removeWord(vocabularyId: string): Promise<void> {
   const { error } = await getSupabaseBrowserClient().from("vocabulary").delete().eq("id", vocabularyId);
   if (error) throw error;
 }
+
+/** Replaces the meaning of a saved word (after "translate again"), keeping its cards and history. */
+export async function updateSavedMeaning(vocabularyId: string, t: TranslationResult): Promise<void> {
+  const { error } = await getSupabaseBrowserClient()
+    .from("vocabulary")
+    .update({
+      translation_he: t.translation_he.trim().slice(0, 500),
+      definition_en: t.definition_en?.slice(0, 1000) || null,
+      examples: (t.example_en ? [{ en: t.example_en, he: t.example_he, source: "ai" }] : []) as never,
+      word_family: (t.word_family ?? []).slice(0, 12) as never,
+      notes: t.note?.slice(0, 2000) || null,
+    })
+    .eq("id", vocabularyId);
+  if (error) throw error;
+}

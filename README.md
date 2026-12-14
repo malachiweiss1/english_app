@@ -76,6 +76,7 @@ curl -X POST http://127.0.0.1:54321/auth/v1/admin/users \
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | browser + server | Publishable (anon) key. Safe in the browser because RLS protects all data. |
 | `GEMINI_API_KEY` | **server only** | Gemini API key. Never exposed to the browser. |
 | `GEMINI_MODEL` | server | Free-tier model, default `gemini-2.5-flash-lite` (run `npm run ai:models` to list the models available to your key) |
+| `GEMINI_STRONG_MODEL` | server | Stronger free-tier model for phrases, sentences and "translate again", default `gemini-flash-latest`. Falls back to `GEMINI_MODEL` when unavailable or out of quota; set it empty to disable |
 | `AI_DAILY_REQUEST_LIMIT` | server | App-wide daily AI request cap (default 250). Users can set a lower personal limit in Settings. |
 | `GEMINI_RPM_LIMIT` | server | Requests per minute per user (default 10) |
 | `GEMINI_TIMEOUT_MS`, `GEMINI_MAX_RETRIES`, `GEMINI_API_BASE_URL` | server | Optional tuning. The base URL is overridden only by tests. |
