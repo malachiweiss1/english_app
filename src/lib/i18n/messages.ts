@@ -48,7 +48,7 @@ export const en = {
     contents: "Contents", page: "Page {n} of {total}", section: "{n} / {total}", previous: "Previous", next: "Next",
     phraseMode: "Phrase mode", phraseHint: "Tap the first and last word of a phrase.", translateSelection: "Translate",
     noText: "This page has no selectable text. Switch to the original layout.", settings: "Reading settings",
-    loadFailed: "Could not open this book.", endOfBook: "You reached the end of the book!", goToPage: "Go to page",
+    loadFailed: "Could not open this book.", endOfBook: "You reached the end of the book!", markedHere: "Marked — you read up to here", markHint: "Long-press a word to mark where you stopped", goToMark: "Go to my mark", finishBook: "Mark the book as finished", finished: "Book finished!", goToPage: "Go to page",
     activeTime: "Active reading time today: {n} min",
   },
   translate: {
@@ -187,7 +187,7 @@ export const he: Messages = {
     contents: "תוכן עניינים", page: "עמוד {n} מתוך {total}", section: "{n} / {total}", previous: "הקודם", next: "הבא",
     phraseMode: "מצב ביטוי", phraseHint: "הקש על המילה הראשונה והאחרונה של הביטוי.", translateSelection: "תרגם",
     noText: "בעמוד זה אין טקסט שניתן לבחור. עבור לפריסה המקורית.", settings: "הגדרות קריאה",
-    loadFailed: "לא ניתן לפתוח את הספר.", endOfBook: "הגעת לסוף הספר!", goToPage: "מעבר לעמוד",
+    loadFailed: "לא ניתן לפתוח את הספר.", endOfBook: "הגעת לסוף הספר!", markedHere: "סומן — קראת עד כאן", markHint: "לחיצה ארוכה על מילה מסמנת עד איפה קראת", goToMark: "מעבר לסימון שלי", finishBook: "סימון הספר כגמור", finished: "סיימת את הספר!", goToPage: "מעבר לעמוד",
     activeTime: "זמן קריאה פעיל היום: {n} דק׳",
   },
   translate: {

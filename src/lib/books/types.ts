@@ -83,3 +83,13 @@ export function titleFromFilename(name: string): string {
     .replace(/\s+/g, " ")
     .trim() || "Untitled";
 }
+
+/** Fraction (0..1) of a section's text that comes before the given block/character offset. */
+export function fractionInSection(blocks: { text: string }[], block: number, char = 0): number {
+  const total = blocks.reduce((n, b) => n + b.text.length, 0);
+  if (!total) return 0;
+  let before = 0;
+  for (let i = 0; i < block && i < blocks.length; i++) before += blocks[i].text.length;
+  before += Math.min(char, blocks[block]?.text.length ?? 0);
+  return Math.min(1, Math.max(0, before / total));
+}

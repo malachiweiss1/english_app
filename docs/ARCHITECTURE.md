@@ -46,9 +46,9 @@ React UI ── TanStack Query ── supabase-js ──────────
 
 1. **Upload.** In the browser, `detectFormat` sniffs magic bytes, and `analyzeBook` extracts title, author, cover, table of contents, page or section count, text status and section weights. The file and cover go straight to Supabase Storage, then a `books` row is inserted; on failure the uploaded objects are removed.
 2. **Scanned PDF detection.** Up to 12 sample pages are checked for text: `ok`, `partial` or `scanned`. The user is warned at upload, in the library (badge) and in the reader. Scanned books open in original-layout mode.
-3. **Opening.** The file is fetched once and kept in Cache Storage (`ej-books-v1`) for offline reading and fast reopening; it is cleared on sign-out. Books are rendered section by section: a chapter for EPUB or TXT, a page for PDF.
+3. **Opening.** The file is fetched once and kept in Cache Storage (`ej-books-v1`) for offline reading and fast reopening; it is cleared on sign-out. Books are one continuous scroll built from sections (a chapter for EPUB or TXT, a page for PDF). Only a window of a few sections is mounted; sections are loaded as the reader nears either edge and trimmed at the far end. The reader keeps its own scroll anchor (the first visible paragraph) so content added or resized above never moves the text; native `overflow-anchor` is off because Safari lacks it.
 4. **PDF text mode.** Text items are grouped into lines by baseline, then into paragraphs using vertical gaps measured between body lines, indentation and sentence ends. Hyphenation is repaired, page numbers are removed and larger lines become headings. **Layout mode** renders the canvas with pdf.js's `TextLayer`, so words remain tappable.
-5. **Progress.** Progress is computed from per-section weights (text length), and the position is stored as `{section, block, offset}`.
+5. **Progress.** Progress is computed from per-section weights (text length), and the position is stored as `{section, block, offset, char?}`: the word the learner long-pressed (`char` is its offset in the paragraph; layout-mode marks store the vertical fraction of the page in `offset`).
 
 ## Reader and translation
 
@@ -57,7 +57,7 @@ React UI ── TanStack Query ── supabase-js ──────────
 - **Cache key:** `sha256(promptVersion + normalised selection + normalised sentence)`. The same word in a different sentence gets its own entry, so "bank" by a river and "bank" with money are translated separately. The cache is per user, in `translation_cache`.
 - **When AI is unavailable** (quota, daily limit, not configured, rate-limited), the server falls back first to the user's saved vocabulary, then to any cached translation of the word in another context. The panel marks the result as a fallback. Reading never depends on AI.
 - **Highlighting** uses a vocabulary matcher. It covers lemma candidates (irregular verbs, -s/-ed/-ing/-ies forms, contractions), stored inflected forms and multi-word phrases.
-- **Position.** It is saved locally on every scroll (instant restore, offline) and to the server at most every 5 s and when the page is hidden. When opening a book, the most recent of the local and server positions wins.
+- **Position.** Scrolling never moves it. A long press (about 0.55 s, cancelled by movement or scrolling) marks a word in yellow; the mark is saved locally (instant restore, offline) and to the server immediately, and pages count towards the daily goal only when the mark moves forward. When opening a book, the most recent of the local and server marks wins and the reader scrolls to it. Reading-comprehension passages end at the marked word.
 - **Active time.** `ActiveTimeCounter` credits time only while the page is visible and focused, with an interaction in the last 60 s. A heartbeat every 30 s calls `reading_heartbeat`, which clamps the credited seconds to wall-clock time since the previous beat (at most 120 s) and awards 1 XP per active minute.
 
 ## Vocabulary and spaced repetition

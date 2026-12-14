@@ -46,6 +46,7 @@ export function PdfLayoutPage({
   zoom,
   onWord,
   onSelectionText,
+  markFraction,
 }: {
   pdf: PDFDocumentProxy;
   pageNumber: number;
@@ -53,6 +54,8 @@ export function PdfLayoutPage({
   zoom: number;
   onWord: (hit: LayoutWordHit) => void;
   onSelectionText: (hit: LayoutWordHit | null) => void;
+  /** "Read up to here" mark: vertical fraction of the page, if marked on this page. */
+  markFraction?: number;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -172,6 +175,7 @@ export function PdfLayoutPage({
       <canvas ref={canvasRef} />
       <div ref={textRef} className="textLayer" />
       {mark && <div className="pdf-word-mark" style={mark} />}
+      {markFraction !== undefined && <div className="pdf-page-mark" style={{ top: `${markFraction * 100}%` }} data-testid="page-mark" />}
       {loading && (
         <div className="absolute inset-0 flex items-center justify-center">
           <Spinner className="text-muted-foreground" />

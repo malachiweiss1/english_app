@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { decodeText, isHeadingLine, parseTxt } from "@/lib/books/txt";
 import { itemsToLines, linesToBlocks } from "@/lib/books/pdf";
 import { htmlToBlocks } from "@/lib/books/epub";
-import { locateProgress, normalizeWeights, progressFor, titleFromFilename } from "@/lib/books/types";
+import { fractionInSection, locateProgress, normalizeWeights, progressFor, titleFromFilename } from "@/lib/books/types";
 import { ActiveTimeCounter, IDLE_TIMEOUT_MS } from "@/lib/reader/active-time";
 import { parseLocation, pickLatestPosition, type StoredPosition } from "@/lib/reader/position";
 
@@ -133,5 +133,21 @@ describe("reading positions", () => {
     expect(parseLocation({ section: 2.7, block: -1, offset: 3 })).toEqual({ section: 2, block: 0, offset: 1 });
     expect(parseLocation({ section: -1 })).toBeNull();
     expect(parseLocation("junk")).toBeNull();
+    expect(parseLocation({ section: 1, block: 2, offset: 0.5, char: 14 })).toEqual({ section: 1, block: 2, offset: 0.5, char: 14 });
+    expect(parseLocation({ section: 1, block: 2, offset: 0.5, char: -3 })).toEqual({ section: 1, block: 2, offset: 0.5 });
+  });
+});
+
+describe("long-press mark → progress within a section", () => {
+  const blocks = [{ text: "aaaaaaaaaa" }, { text: "bbbbbbbbbb" }, { text: "cccccccccccccccccccc" }];
+  it("counts characters before the marked word", () => {
+    expect(fractionInSection(blocks, 0, 0)).toBe(0);
+    expect(fractionInSection(blocks, 1, 5)).toBeCloseTo(15 / 40);
+    expect(fractionInSection(blocks, 2, 20)).toBe(1);
+  });
+  it("clamps out-of-range input and handles empty sections", () => {
+    expect(fractionInSection(blocks, 9, 99)).toBe(1);
+    expect(fractionInSection(blocks, 1, 999)).toBeCloseTo(20 / 40);
+    expect(fractionInSection([], 0, 0)).toBe(0);
   });
 });

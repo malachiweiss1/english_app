@@ -30,6 +30,26 @@ test.describe("mobile (iPhone viewport)", () => {
     expect(box!.y + box!.height).toBeLessThanOrEqual(vp.height + 1);
   });
 
+  test("touch long-press marks the word; a normal tap still translates", async ({ authed: page }) => {
+    await uploadFile(page, "touch.txt", "text/plain", Buffer.from(makeTxtBook(1)));
+    await openBook(page, "The River House");
+    const target = word(page, "garden");
+    await target.scrollIntoViewIfNeeded();
+    await page.waitForTimeout(300);
+    const box = (await target.boundingBox())!;
+    const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
+    await page.waitForTimeout(800);
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await expect(target).toHaveClass(/\bmarked\b/);
+    await expect(page.getByTestId("translation-panel")).toHaveCount(0);
+    await expect(page.getByTestId("reader-progress")).not.toHaveText("0%");
+
+    await word(page, "river").tap();
+    await expect(page.getByTestId("translation-panel").getByTestId("translation-he")).toHaveText("נהר");
+  });
+
   test("Hebrew interface switches to RTL", async ({ authed: page }) => {
     await page.goto("/settings");
     await page.getByRole("radio", { name: "עברית" }).click();

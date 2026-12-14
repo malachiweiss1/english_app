@@ -37,9 +37,17 @@ export async function getReadPassage(bookId: string, maxChars = 6000): Promise<R
     let chapterLabel: string | undefined;
     for (let s = Math.min(location.section, doc.sectionCount - 1); s >= 0 && length < maxChars; s--) {
       const section = await doc.getSection(s);
-      // In the current section, stop at the block the reader has reached (inclusive).
-      const lastBlock = s === location.section ? Math.min(location.block + 2, section.blocks.length) : section.blocks.length;
-      const text = section.blocks.slice(0, lastBlock).map((b) => b.text).join("\n");
+      // In the current section, stop at the learner's "read up to here" mark (inclusive).
+      const texts = section.blocks.map((b) => b.text);
+      if (s === location.section) {
+        texts.length = Math.min(location.block + 1, texts.length);
+        const last = texts.length - 1;
+        if (location.char !== undefined && last === location.block && last >= 0) {
+          const end = texts[last].slice(location.char).search(/\s/);
+          texts[last] = end < 0 ? texts[last] : texts[last].slice(0, location.char + end);
+        }
+      }
+      const text = texts.join("\n");
       if (!chapterLabel) chapterLabel = doc.toc.filter((e) => e.section <= s).at(-1)?.title ?? section.title;
       parts.unshift(text);
       length += text.length;

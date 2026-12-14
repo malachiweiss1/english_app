@@ -179,6 +179,31 @@
 .reader-text .w.range {
   background: color-mix(in oklch, var(--primary) 22%, transparent);
 }
+/* "I read up to here" marker (long press). */
+.reader-text .w.marked {
+  background: #facc15;
+  color: #1c1917;
+  box-shadow: 0 0 0 2px #facc15;
+}
+.pdf-page-mark {
+  position: absolute;
+  inset-inline: 0;
+  height: 3px;
+  background: #facc15;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.15);
+  pointer-events: none;
+  z-index: 3;
+}
+/* Touch devices: long press marks the reading position, so suppress the native
+   selection magnifier/callout inside the book text. Phrase mode covers multi-word lookup. */
+@media (pointer: coarse) {
+  .reader-text,
+  .reader-layout {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+}
 .reader-text p {
   margin: 0 0 0.9em;
   text-align: start;
@@ -264,4 +289,9 @@
   border-radius: 2px;
   pointer-events: none;
   z-index: 1;
+}
+
+/* The reader keeps its own scroll anchor (Safari has no native scroll anchoring). */
+.reader-scroll {
+  overflow-anchor: none;
 }

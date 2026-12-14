@@ -16,7 +16,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design. Known limitatio
 |---|---|
 | **Dashboard** | Continue reading (position and %); daily challenge (100 XP by default); today's and total XP; level; current and longest streak; words due for review; mastered words; this week's activity; weekly goals; quick access to every exercise; recent achievements. |
 | **Library** | Upload PDF, EPUB or TXT straight from the browser to private storage. Title, author and cover are extracted automatically. You can also edit metadata, search, delete, and track progress per book. Scanned PDFs (no text layer) are detected and you get a warning. |
-| **Reader** | Every word is tappable, with an instant popup: context-aware Hebrew translation, lemma, part of speech, English definition, example, pronunciation (Web Speech) and add-to-vocabulary.<br>Phrase mode and native text selection handle idioms and whole sentences. Saved words are highlighted.<br>Also: bookmarks; font, size, spacing and themes (light, sepia, dark); table of contents and go-to-page; PDF text mode or original layout with a selectable text layer. The exact position is saved automatically and synced across devices. |
+| **Reader** | Every word is tappable, with an instant popup: context-aware Hebrew translation, lemma, part of speech, English definition, example, pronunciation (Web Speech) and add-to-vocabulary.<br>Phrase mode and native text selection handle idioms and whole sentences. Saved words are highlighted.<br>Also: bookmarks; font, size, spacing and themes (light, sepia, dark); table of contents and go-to-page; PDF text mode or original layout with a selectable text layer. The whole book is one continuous scroll. **Long-press a word** to mark "I read up to here": it turns yellow, and that mark (not scrolling) sets the saved position and progress, synced across devices. "Go to my mark" jumps back to it. |
 | **Vocabulary** | Word, lemma, Hebrew, definition, source sentence and book, examples, occurrences, review history, mastery and next review. Statuses: New, Learning, Reviewing, Mastered. A word is only mastered after both card directions are mature (several successful reviews over weeks). You can search, filter, edit and delete entries. |
 | **Flashcards** | FSRS scheduling in both directions (English→Hebrew and Hebrew→English), an optional typed answer with spelling tolerance, and keyboard shortcuts (Space, 1–4). |
 | **Practice** | Hebrew→English translation (judged on meaning, grammar, vocabulary, naturalness and spelling; any valid answer is accepted). Also: fill-in-the-blank, grammar correction, sentence building with your words, reading comprehension (only from text you have already read, so no spoilers), free writing with structured feedback, and a conversation about your book with optional corrections. |
@@ -133,10 +133,10 @@ Run in this repository's development environment (local Supabase, a fake Gemini 
 |---|---|
 | ESLint | clean |
 | TypeScript (`tsc --noEmit`) | clean |
-| Unit tests (Vitest): text tokenisation, sentence extraction, lemmas, vocabulary matching, FSRS, AI client (retries, quota and rate-limit handling, schema validation, caching, budget), gamification, i18n parity, TXT, PDF and EPUB parsing, progress mapping, active time, positions | 70 / 70 passed |
+| Unit tests (Vitest): text tokenisation, sentence extraction, lemmas, vocabulary matching, FSRS, AI client (retries, quota and rate-limit handling, schema validation, caching, budget), gamification, i18n parity, TXT, PDF and EPUB parsing, progress mapping, long-press mark progress, active time, positions | 72 / 72 passed |
 | Database tests (Vitest + local Postgres): RLS isolation, protected columns, storage policies, XP idempotency and caps, daily goals, streaks, review replay protection, heartbeat clamping, achievements, completion XP | 22 / 22 passed |
 | Production build (`next build`) | succeeded |
-| End-to-end tests (Playwright, desktop + iPhone viewport) | 27 / 27 passed — details in [docs/TEST_RESULTS.md](docs/TEST_RESULTS.md) |
+| End-to-end tests (Playwright, desktop + iPhone viewport) | 28 / 28 passed — details in [docs/TEST_RESULTS.md](docs/TEST_RESULTS.md) |
 
 ---
 
@@ -148,5 +148,5 @@ Run in this repository's development environment (local Supabase, a fake Gemini 
 - **AI quality** depends on the free Gemini model. Answers are validated against a schema, but translations and evaluations can still be imperfect.
 - **The estimated level** is an internal heuristic from exercise results, not a CEFR certification.
 - **Pronunciation** uses the device's Web Speech voices, so quality varies by device and browser.
-- **Offline use:** books you opened before (cached on the device) and visited pages can be read offline, and your position is kept locally until you are back online. Flashcard reviews, AI features, uploads and syncing need a connection.
+- **Offline use:** books you opened before (cached on the device) and visited pages can be read offline, and your mark is kept locally until you are back online. Flashcard reviews, AI features, uploads and syncing need a connection.
 - **Single user by design.** The schema supports several accounts, but nothing in the UI shares data between users.

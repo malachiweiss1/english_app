@@ -5,12 +5,11 @@ import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTheme } from "next-themes";
 import {
-  ArrowLeft, Bookmark, BookmarkPlus, ChevronLeft, ChevronRight, FileText, Languages, List, Minus, Plus, Settings2, TextSelect, Trash2,
-  FileImage,
+  ArrowLeft, Bookmark, BookmarkPlus, CheckCheck, FileImage, FileText, Flag, Languages, List, Minus, Plus, Settings2, TextSelect, Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { getBookFile, openBookDocument } from "@/lib/books";
-import { CHARS_PER_PAGE, locateProgress, progressFor, type BookDocument, type Section } from "@/lib/books/types";
+import { CHARS_PER_PAGE, fractionInSection, locateProgress, progressFor, type BookDocument, type Section } from "@/lib/books/types";
 import { queryKeys, requireUserId, useSettings, useUpdateSettings, useVocabularyIndex } from "@/lib/data/hooks";
 import { useT } from "@/lib/i18n/context";
 import { ActiveTimeCounter } from "@/lib/reader/active-time";
@@ -22,16 +21,21 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input, Label } from "@/components/ui/input";
-import { EmptyState, ErrorState, SegmentedControl, Spinner } from "@/components/ui/misc";
+import { ErrorState, SegmentedControl, Spinner } from "@/components/ui/misc";
 import { PdfLayoutPage, type LayoutWordHit } from "./pdf-layout-page";
 import { TextSection, type ActiveRange } from "./text-section";
 import { TranslationPanel, type TranslationRequest } from "./translation-panel";
 
 const HEARTBEAT_MS = 30_000;
-const SAVE_REMOTE_MS = 5_000;
 const HEADER_PX = 56;
+/** How long a press must last to mark "I read up to here". */
+const LONG_PRESS_MS = 550;
+const LONG_PRESS_SLOP_PX = 10;
+/** Load the next/previous section when the reader is this close to an edge of the loaded content. */
+const EDGE_PX = 1800;
 
 type ReaderTheme = "auto" | "light" | "sepia" | "dark";
+type ScrollWindow = { first: number; last: number; jump: number };
 
 export function Reader({ bookId }: { bookId: string }) {
   const { t } = useT();
@@ -68,8 +72,13 @@ export function Reader({ bookId }: { bookId: string }) {
   const [doc, setDoc] = useState<BookDocument | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [mode, setMode] = useState<"text" | "layout">("text");
-  const [sectionIndex, setSectionIndex] = useState(0);
-  const [section, setSection] = useState<Section | null>(null);
+  /** The contiguous run of sections currently mounted in the long scroll. */
+  const [win, setWin] = useState<ScrollWindow | null>(null);
+  const [loaded, setLoaded] = useState<Record<number, Section>>({});
+  /** The section at the top of the viewport (labels, contents highlight, bookmarks). */
+  const [viewSection, setViewSection] = useState(0);
+  /** The learner's explicit "read up to here" mark. Only this drives progress. */
+  const [marker, setMarker] = useState<ReaderLocation | null>(null);
   const [request, setRequest] = useState<(TranslationRequest & { vocabId?: string }) | null>(null);
   const [active, setActive] = useState<ActiveRange | null>(null);
   const [anchor, setAnchor] = useState<ActiveRange | null>(null);
@@ -85,13 +94,25 @@ export function Reader({ bookId }: { bookId: string }) {
   const locationRef = useRef<ReaderLocation>({ section: 0, block: 0, offset: 0 });
   const progressRef = useRef(0);
   const modeRef = useRef<"text" | "layout">("text");
-  const lastRemoteSave = useRef(0);
-  const remoteSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const winRef = useRef<ScrollWindow | null>(null);
+  const loadedRef = useRef<Record<number, Section>>({});
+  const extending = useRef(false);
+  const scrollAnchor = useRef<{ el: Element; top: number } | null>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const sessionId = useMemo(() => crypto.randomUUID(), []);
   const counter = useRef<ActiveTimeCounter | null>(null);
-  const visitedPages = useRef(new Set<number>());
+  const maxPage = useRef<number | null>(null);
   const pendingPages = useRef(0);
+  const press = useRef<{ x: number; y: number; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const suppressClick = useRef(false);
+
+  winRef.current = win;
+  loadedRef.current = loaded;
+
+  const pdfDoc = (doc as (BookDocument & { pdf?: import("pdfjs-dist").PDFDocumentProxy }) | null)?.pdf;
+  // Every mounted section has its text (layout mode draws straight from the PDF).
+  const indices = win ? Array.from({ length: win.last - win.first + 1 }, (_, i) => win.first + i) : [];
+  const ready = !!(doc && win && prefs && (mode === "layout" ? pdfDoc : indices.every((i) => loaded[i])));
 
   // Initialise reader preferences from the synced settings (render-phase update, runs once).
   if (settings && !prefs) {
@@ -102,6 +123,108 @@ export function Reader({ bookId }: { bookId: string }) {
       font: settings.reader_font_family as "serif" | "sans",
     });
   }
+
+  // ---------------------------------------------------------------- sections
+  /** Loads a section's text (layout mode renders straight from the PDF and needs none). */
+  const ensureSection = useCallback(async (d: BookDocument, index: number) => {
+    if (modeRef.current === "layout" || loadedRef.current[index]) return;
+    const section = await d.getSection(index);
+    loadedRef.current = { ...loadedRef.current, [index]: section };
+    setLoaded(loadedRef.current);
+  }, []);
+
+  const maxWindow = useCallback(() => {
+    if (modeRef.current === "layout") return 6;
+    return doc?.format === "pdf" ? 14 : 6;
+  }, [doc]);
+
+  /** Opens the long scroll at a location (initial open, contents, bookmarks, "go to my mark"). */
+  const jumpTo = useCallback(async (location: ReaderLocation, d: BookDocument | null = doc) => {
+    if (!d) return;
+    const target = Math.min(Math.max(0, location.section), d.sectionCount - 1);
+    setRequest(null);
+    setActive(null);
+    setAnchor(null);
+    setSelectionHit(null);
+    extending.current = true;
+    try {
+      await ensureSection(d, target);
+    } catch (error) {
+      setLoadError((error as Error).message);
+      return;
+    } finally {
+      extending.current = false;
+    }
+    pendingRestore.current = { ...location, section: target };
+    setViewSection(target);
+    setWin((w) => ({ first: target, last: target, jump: (w?.jump ?? 0) + 1 }));
+  }, [doc, ensureSection]);
+
+  /** Grows the window towards whichever edge of the loaded content the reader is near. */
+  const checkEdges = useCallback(async () => {
+    const w = winRef.current;
+    if (!doc || !w || extending.current || pendingRestore.current) return;
+    const below = document.documentElement.scrollHeight - (window.scrollY + window.innerHeight);
+    const contentTop = (contentRef.current?.getBoundingClientRect().top ?? 0) + window.scrollY;
+    const above = window.scrollY - contentTop;
+    const max = maxWindow();
+    let next: ScrollWindow | null = null;
+    let load: number | null = null;
+    if (below < EDGE_PX && w.last < doc.sectionCount - 1) {
+      load = w.last + 1;
+      next = { first: Math.max(w.first, load - max + 1), last: load, jump: w.jump };
+    } else if (above < EDGE_PX && w.first > 0) {
+      load = w.first - 1;
+      next = { first: load, last: Math.min(w.last, load + max - 1), jump: w.jump };
+    }
+    if (!next || load === null) return;
+    extending.current = true;
+    try {
+      await ensureSection(doc, load);
+      if (winRef.current?.jump === w.jump) setWin(next);
+    } catch {
+      // A broken section stops the scroll there; the rest of the book stays reachable via contents.
+    } finally {
+      extending.current = false;
+    }
+  }, [doc, ensureSection, maxWindow]);
+
+  /** Remembers the element at the top of the viewport so content changes above it never move the text. */
+  const updateScrollAnchor = useCallback(() => {
+    const root = contentRef.current;
+    if (!root) return;
+    const sections = root.querySelectorAll<HTMLElement>("[data-section]");
+    const sectionEl = Array.from(sections).find((el) => el.getBoundingClientRect().bottom > HEADER_PX) ?? sections[sections.length - 1];
+    if (!sectionEl) return;
+    // First paragraph whose bottom is below the header (binary search: sections can be long).
+    const blocks = sectionEl.querySelectorAll("[data-block]");
+    let lo = 0;
+    let hi = blocks.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (blocks[mid].getBoundingClientRect().bottom > HEADER_PX) hi = mid;
+      else lo = mid + 1;
+    }
+    const el = blocks[lo] ?? sectionEl;
+    scrollAnchor.current = { el, top: el.getBoundingClientRect().top };
+    setViewSection(Number(sectionEl.dataset.section));
+  }, []);
+
+  const keepScrollAnchor = useCallback(() => {
+    const a = scrollAnchor.current;
+    if (!a || !a.el.isConnected) return;
+    const delta = a.el.getBoundingClientRect().top - a.top;
+    if (Math.abs(delta) > 0.5) window.scrollBy(0, delta);
+  }, []);
+
+  // The reader restores its own position (the mark); the browser's scroll restoration would fight it.
+  useEffect(() => {
+    const previous = history.scrollRestoration;
+    history.scrollRestoration = "manual";
+    return () => {
+      history.scrollRestoration = previous;
+    };
+  }, []);
 
   // ---------------------------------------------------------------- open the book
   useEffect(() => {
@@ -125,15 +248,15 @@ export function Reader({ bookId }: { bookId: string }) {
         const forcedLayout = book.format === "pdf" && book.text_status === "scanned";
         const startMode = forcedLayout ? "layout" : book.format === "pdf" && latest?.mode === "layout" ? "layout" : "text";
         const start = latest?.location ?? { section: 0, block: 0, offset: 0 };
-        start.section = Math.min(start.section, opened.sectionCount - 1);
-        pendingRestore.current = start;
+        start.section = Math.min(Math.max(0, start.section), opened.sectionCount - 1);
         locationRef.current = start;
         progressRef.current = latest?.progress ?? 0;
         setProgress(latest?.progress ?? 0);
+        setMarker(latest ? start : null);
         modeRef.current = startMode;
         setMode(startMode);
         setDoc(opened);
-        setSectionIndex(Math.max(0, start.section));
+        await jumpTo(start, opened);
         await supabase.from("books").update({ last_opened_at: new Date().toISOString() }).eq("id", book.id);
       } catch (error) {
         console.error(error);
@@ -148,31 +271,75 @@ export function Reader({ bookId }: { bookId: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [book?.id]);
 
-  // ---------------------------------------------------------------- sections
+  // After every window change: restore a jump target, or keep the text under the reader's eyes still.
+  useLayoutEffect(() => {
+    if (!win) return;
+    const restore = pendingRestore.current;
+    const sectionEl = restore ? contentRef.current?.querySelector<HTMLElement>(`[data-section="${restore.section}"]`) : null;
+    // Content not rendered yet (settings still loading): try again on the next render.
+    if (restore && !sectionEl) return;
+    if (restore && sectionEl) {
+      pendingRestore.current = null;
+      const markEl = modeRef.current === "text" && restore.char !== undefined
+        ? sectionEl?.querySelector(`[data-block="${restore.block}"] [data-s="${restore.char}"]`)
+        : null;
+      const blockEl = modeRef.current === "text" && restore.block > 0 ? sectionEl?.querySelector(`[data-block="${restore.block}"]`) : null;
+      if (markEl) {
+        markEl.scrollIntoView({ block: "center" });
+      } else if (blockEl) {
+        blockEl.scrollIntoView({ block: "start" });
+        window.scrollBy(0, -HEADER_PX - 8);
+      } else if (sectionEl) {
+        const top = sectionEl.getBoundingClientRect().top + window.scrollY;
+        const inPage = modeRef.current === "layout" ? restore.offset * sectionEl.offsetHeight - window.innerHeight / 3 : 0;
+        window.scrollTo(0, Math.max(0, top + Math.max(0, inPage) - HEADER_PX - 8));
+      }
+      updateScrollAnchor();
+    } else {
+      keepScrollAnchor();
+    }
+    const frame = requestAnimationFrame(() => void checkEdges());
+    return () => cancelAnimationFrame(frame);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [win, ready, mode]);
+
+  // Content above the viewport can change height (pages rendering, fonts): keep the anchor still.
+  useEffect(() => {
+    const root = contentRef.current;
+    if (!root || !doc) return;
+    const observer = new ResizeObserver(() => {
+      keepScrollAnchor();
+      void checkEdges();
+    });
+    observer.observe(root);
+    return () => observer.disconnect();
+  }, [doc, keepScrollAnchor, checkEdges]);
+
   useEffect(() => {
     if (!doc) return;
-    let cancelled = false;
-    // Clear the previous section before the asynchronous load so stale content is never interactive.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setSection(null);
-    doc.getSection(sectionIndex).then((s) => !cancelled && setSection(s)).catch((e) => !cancelled && setLoadError((e as Error).message));
-    // Prefetch the next section for smooth navigation.
-    if (sectionIndex + 1 < doc.sectionCount) void doc.getSection(sectionIndex + 1).catch(() => undefined);
-    return () => {
-      cancelled = true;
+    let frame = 0;
+    const onScroll = () => {
+      cancelPress();
+      updateScrollAnchor();
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => void checkEdges());
     };
-  }, [doc, sectionIndex]);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      cancelAnimationFrame(frame);
+    };
+  }, [doc, checkEdges, updateScrollAnchor]);
 
   // ---------------------------------------------------------------- position persistence
-  const currentPage = useCallback((): number => {
+  const pageOf = useCallback((location: ReaderLocation, p: number): number => {
     if (!doc || !book) return 0;
-    if (doc.format === "pdf") return locationRef.current.section;
-    return Math.floor((progressRef.current * Number(book.total_chars ?? 0)) / CHARS_PER_PAGE);
+    if (doc.format === "pdf") return location.section;
+    return Math.floor((p * Number(book.total_chars ?? 0)) / CHARS_PER_PAGE);
   }, [doc, book]);
 
   const saveRemote = useCallback(async () => {
     if (!book) return;
-    lastRemoteSave.current = Date.now();
     const userId = await requireUserId().catch(() => null);
     if (!userId) return;
     await supabase.from("reading_positions").upsert({
@@ -186,66 +353,24 @@ export function Reader({ bookId }: { bookId: string }) {
     });
   }, [book, supabase]);
 
-  const recordPosition = useCallback((location: ReaderLocation) => {
+  /** Saves the "read up to here" mark: the only thing that moves the reading position and progress. */
+  const saveMark = useCallback((location: ReaderLocation) => {
     if (!doc || !book) return;
+    if (maxPage.current === null) maxPage.current = pageOf(locationRef.current, progressRef.current);
     locationRef.current = location;
     const p = progressFor(doc.weights, location.section, location.offset);
     progressRef.current = p;
     setProgress(p);
+    setMarker(location);
     writeLocalPosition(book.id, { location, progress: p, mode: modeRef.current, updatedAt: new Date().toISOString() });
-
-    const page = currentPage();
-    if (!visitedPages.current.has(page)) {
-      if (visitedPages.current.size > 0) pendingPages.current++;
-      visitedPages.current.add(page);
+    // Pages count towards the daily goal only when the mark moves forward.
+    const page = pageOf(location, p);
+    if (page > maxPage.current) {
+      pendingPages.current += page - maxPage.current;
+      maxPage.current = page;
     }
-
-    if (remoteSaveTimer.current) clearTimeout(remoteSaveTimer.current);
-    const wait = Math.max(0, SAVE_REMOTE_MS - (Date.now() - lastRemoteSave.current));
-    remoteSaveTimer.current = setTimeout(() => void saveRemote(), wait);
-  }, [doc, book, currentPage, saveRemote]);
-
-  // Restore scroll once a section is rendered, otherwise start at the top.
-  useLayoutEffect(() => {
-    if (!section) return;
-    const restore = pendingRestore.current;
-    pendingRestore.current = null;
-    if (restore && restore.section === section.index && modeRef.current === "text") {
-      const el = contentRef.current?.querySelector(`[data-block="${restore.block}"]`);
-      if (el && restore.block > 0) {
-        el.scrollIntoView({ block: "start" });
-        window.scrollBy(0, -HEADER_PX - 8);
-      } else {
-        const max = document.documentElement.scrollHeight - window.innerHeight;
-        window.scrollTo(0, restore.offset * Math.max(0, max));
-      }
-    } else {
-      window.scrollTo(0, 0);
-    }
-    recordPosition({ section: section.index, block: restore?.section === section.index ? restore.block : 0, offset: restore?.section === section.index ? restore.offset : 0 });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [section]);
-
-  useEffect(() => {
-    if (!section || mode !== "text") return;
-    let frame = 0;
-    const onScroll = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        const max = document.documentElement.scrollHeight - window.innerHeight;
-        const offset = max > 0 ? Math.min(1, window.scrollY / max) : 1;
-        const probe = document.elementFromPoint(window.innerWidth / 2, HEADER_PX + 16);
-        const blockEl = probe?.closest("[data-block]");
-        const block = blockEl ? Number(blockEl.getAttribute("data-block")) : locationRef.current.block;
-        recordPosition({ section: section.index, block, offset });
-      });
-    };
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => {
-      window.removeEventListener("scroll", onScroll);
-      cancelAnimationFrame(frame);
-    };
-  }, [section, mode, recordPosition]);
+    void saveRemote();
+  }, [doc, book, pageOf, saveRemote]);
 
   // ---------------------------------------------------------------- active reading time
   useEffect(() => {
@@ -255,10 +380,7 @@ export function Reader({ bookId }: { bookId: string }) {
     const interact = () => c.interact(Date.now());
     const onVisibility = () => {
       c.setVisible(document.visibilityState === "visible", Date.now());
-      if (document.visibilityState === "hidden") {
-        void flush();
-        void saveRemote();
-      }
+      if (document.visibilityState === "hidden") void flush();
     };
     const onFocus = () => c.setFocused(true, Date.now());
     const onBlur = () => c.setFocused(false, Date.now());
@@ -302,15 +424,13 @@ export function Reader({ bookId }: { bookId: string }) {
       window.removeEventListener("focus", onFocus);
       window.removeEventListener("blur", onBlur);
     };
-  }, [book, sessionId, supabase, saveRemote, queryClient]);
+  }, [book, sessionId, supabase, queryClient]);
 
-  // Final save when leaving the reader.
+  // Refresh lists when leaving the reader.
   useEffect(() => () => {
-    if (remoteSaveTimer.current) clearTimeout(remoteSaveTimer.current);
-    void saveRemote();
     queryClient.invalidateQueries({ queryKey: queryKeys.books });
     queryClient.invalidateQueries({ queryKey: queryKeys.dashboard });
-  }, [saveRemote, queryClient]);
+  }, [queryClient]);
 
   useEffect(() => {
     const measure = () => setContentWidth(Math.min(contentRef.current?.clientWidth ?? 720, 1000));
@@ -319,63 +439,113 @@ export function Reader({ bookId }: { bookId: string }) {
     return () => window.removeEventListener("resize", measure);
   }, [doc, mode]);
 
-  // ---------------------------------------------------------------- navigation
-  const goToSection = useCallback((index: number, location?: Partial<ReaderLocation>) => {
-    if (!doc) return;
-    const target = Math.min(Math.max(0, index), doc.sectionCount - 1);
+  /** Where the reader is looking now (for bookmarks and mode switches). */
+  function viewLocation(): ReaderLocation {
+    const el = scrollAnchor.current?.el;
+    const sectionEl = el?.closest<HTMLElement>("[data-section]");
+    const section = sectionEl ? Number(sectionEl.dataset.section) : viewSection;
+    const block = el?.hasAttribute("data-block") ? Number(el.getAttribute("data-block")) : 0;
+    const blocks = loaded[section]?.blocks;
+    return { section, block, offset: blocks ? fractionInSection(blocks, block) : 0 };
+  }
+
+  function switchMode(next: "text" | "layout") {
+    const at = viewLocation();
+    modeRef.current = next;
+    setMode(next);
+    setDialog(null);
+    void jumpTo({ section: at.section, block: next === "text" ? at.block : 0, offset: at.offset });
+  }
+
+  // ---------------------------------------------------------------- long press: "I read up to here"
+  function cancelPress() {
+    if (press.current) clearTimeout(press.current.timer);
+    press.current = null;
+  }
+
+  function markAt(target: Element, clientY: number) {
+    const sectionEl = target.closest<HTMLElement>("[data-section]");
+    if (!sectionEl) return;
+    const sectionIndex = Number(sectionEl.dataset.section);
+    let location: ReaderLocation;
+    if (modeRef.current === "layout") {
+      const rect = sectionEl.getBoundingClientRect();
+      location = { section: sectionIndex, block: 0, offset: Math.min(1, Math.max(0, (clientY - rect.top) / rect.height)) };
+    } else {
+      const span = target.closest<HTMLElement>(".w");
+      const blocks = loaded[sectionIndex]?.blocks;
+      if (!span || !blocks) return;
+      const block = Number(span.dataset.b);
+      const char = Number(span.dataset.s);
+      location = { section: sectionIndex, block, char, offset: fractionInSection(blocks, block, Number(span.dataset.e)) };
+    }
+    suppressClick.current = true;
+    window.getSelection()?.removeAllRanges();
     setRequest(null);
     setActive(null);
     setAnchor(null);
     setSelectionHit(null);
-    pendingRestore.current = { section: target, block: location?.block ?? 0, offset: location?.offset ?? 0 };
-    if (target === sectionIndex && section) {
-      setSection({ ...section });
-    } else {
-      setSectionIndex(target);
-    }
-  }, [doc, sectionIndex, section]);
+    navigator.vibrate?.(15);
+    saveMark(location);
+    toast.success(t("reader.markedHere"), { id: "reader-mark", duration: 1800 });
+  }
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (dialog || (e.target as HTMLElement)?.closest("input, textarea")) return;
-      const forward = document.documentElement.dir === "rtl" ? "ArrowLeft" : "ArrowRight";
-      const backward = document.documentElement.dir === "rtl" ? "ArrowRight" : "ArrowLeft";
-      if (e.key === forward && (mode === "layout" || e.shiftKey)) goToSection(sectionIndex + 1);
-      if (e.key === backward && (mode === "layout" || e.shiftKey)) goToSection(sectionIndex - 1);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [dialog, mode, sectionIndex, goToSection]);
+  function onPressStart(event: React.PointerEvent) {
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    cancelPress();
+    const target = event.target as Element;
+    const { clientX: x, clientY: y } = event;
+    press.current = { x, y, timer: setTimeout(() => { press.current = null; markAt(target, y); }, LONG_PRESS_MS) };
+  }
 
-  function switchMode(next: "text" | "layout") {
-    modeRef.current = next;
-    setMode(next);
-    setRequest(null);
-    setActive(null);
-    pendingRestore.current = { ...locationRef.current, section: sectionIndex };
-    setSection(section ? { ...section } : null);
+  function onPressMove(event: React.PointerEvent) {
+    const p = press.current;
+    if (p && Math.hypot(event.clientX - p.x, event.clientY - p.y) > LONG_PRESS_SLOP_PX) cancelPress();
+  }
+
+  function onPressEnd() {
+    cancelPress();
+    // The click that follows a long press must not also open the translation.
+    if (suppressClick.current) setTimeout(() => { suppressClick.current = false; }, 400);
+  }
+
+  function onClickCapture(event: React.MouseEvent) {
+    if (!suppressClick.current) return;
+    suppressClick.current = false;
+    event.stopPropagation();
+    event.preventDefault();
+  }
+
+  function markEnd() {
+    if (!doc) return;
+    const last = doc.sectionCount - 1;
+    const blocks = loaded[last]?.blocks ?? [];
+    saveMark({ section: last, block: Math.max(0, blocks.length - 1), offset: 1 });
+    toast.success(t("reader.finished"));
   }
 
   // ---------------------------------------------------------------- word interaction (text mode)
-  const chapterLabel = useMemo(() => {
-    if (!doc || !section) return undefined;
-    const entry = [...doc.toc].reverse().find((e) => e.section <= section.index);
-    if (doc.format === "pdf") return `${entry ? `${entry.title} · ` : ""}p. ${section.index + 1}`;
-    return entry?.title ?? section.title;
-  }, [doc, section]);
+  const chapterLabelFor = useCallback((index: number) => {
+    if (!doc) return undefined;
+    const entry = [...doc.toc].reverse().find((e) => e.section <= index);
+    if (doc.format === "pdf") return `${entry ? `${entry.title} · ` : ""}p. ${index + 1}`;
+    return entry?.title ?? loaded[index]?.title;
+  }, [doc, loaded]);
+  const chapterLabel = chapterLabelFor(viewSection);
 
-  function buildRequest(blockIndex: number, start: number, end: number): TranslationRequest | null {
+  function buildRequest(sectionIndex: number, blockIndex: number, start: number, end: number): TranslationRequest | null {
+    const section = loaded[sectionIndex];
     const block = section?.blocks[blockIndex];
     if (!block) return null;
     const ctx = extractSentence(block.text, start, end);
-    const prevBlock = section!.blocks[blockIndex - 1];
+    const prevBlock = section.blocks[blockIndex - 1];
     const before = ctx.before || (prevBlock ? prevBlock.text.slice(-220) : "");
     return {
       surface: block.text.slice(start, end),
       sentence: ctx.sentence,
       before,
-      chapterLabel,
-      location: { section: section!.index, block: blockIndex, offset: start },
+      chapterLabel: chapterLabelFor(sectionIndex),
+      location: { section: sectionIndex, block: blockIndex, offset: start },
     };
   }
 
@@ -383,36 +553,39 @@ export function Reader({ bookId }: { bookId: string }) {
     const sel = window.getSelection();
     if (sel && !sel.isCollapsed && sel.toString().trim().length > 1) return;
     const span = (event.target as HTMLElement).closest<HTMLElement>(".w");
-    if (!span) return;
+    const sectionEl = span?.closest<HTMLElement>("[data-section]");
+    if (!span || !sectionEl) return;
+    const sec = Number(sectionEl.dataset.section);
     const b = Number(span.dataset.b);
     const s = Number(span.dataset.s);
     const e = Number(span.dataset.e);
     setSelectionHit(null);
 
     if (phraseMode) {
-      if (!anchor || anchor.block !== b) {
-        setAnchor({ block: b, start: s, end: e });
+      if (!anchor || anchor.block !== b || anchor.section !== sec) {
+        setAnchor({ section: sec, block: b, start: s, end: e });
         setActive(null);
         return;
       }
       const start = Math.min(anchor.start, s);
       const end = Math.max(anchor.end, e);
-      const req = buildRequest(b, start, end);
+      const req = buildRequest(sec, b, start, end);
       setAnchor(null);
       if (req) {
-        setActive({ block: b, start, end });
+        setActive({ section: sec, block: b, start, end });
         setRequest(req);
       }
       return;
     }
-    const req = buildRequest(b, s, e);
+    const req = buildRequest(sec, b, s, e);
     if (req) {
-      setActive({ block: b, start: s, end: e });
+      setActive({ section: sec, block: b, start: s, end: e });
       setRequest({ ...req, vocabId: span.dataset.v });
     }
   }
 
   function onTextPointerUp() {
+    onPressEnd();
     setTimeout(() => {
       const sel = window.getSelection();
       if (!sel || sel.isCollapsed || !contentRef.current) return;
@@ -422,6 +595,7 @@ export function Reader({ bookId }: { bookId: string }) {
       if (!contentRef.current.contains(range.commonAncestorContainer)) return;
       const startBlock = (range.startContainer.parentElement ?? (range.startContainer as HTMLElement)).closest<HTMLElement>("[data-block]");
       const endBlock = (range.endContainer.parentElement ?? (range.endContainer as HTMLElement)).closest<HTMLElement>("[data-block]");
+      const sec = Number(startBlock?.closest<HTMLElement>("[data-section]")?.dataset.section ?? viewSection);
       let req: TranslationRequest;
       if (startBlock && startBlock === endBlock) {
         const b = Number(startBlock.dataset.block);
@@ -430,10 +604,10 @@ export function Reader({ bookId }: { bookId: string }) {
         pre.setEnd(range.startContainer, range.startOffset);
         const start = pre.toString().length;
         const end = start + range.toString().length;
-        req = buildRequest(b, start, end) ?? { surface: text, sentence: text };
+        req = buildRequest(sec, b, start, end) ?? { surface: text, sentence: text };
         req.surface = req.surface.trim() || text;
       } else {
-        req = { surface: text.slice(0, 600), sentence: text.slice(0, 1200), chapterLabel, location: { section: sectionIndex } };
+        req = { surface: text.slice(0, 600), sentence: text.slice(0, 1200), chapterLabel: chapterLabelFor(sec), location: { section: sec } };
       }
       const rect = range.getBoundingClientRect();
       setSelectionHit({ request: req, top: rect.bottom + 8, left: rect.left + rect.width / 2 });
@@ -449,31 +623,37 @@ export function Reader({ bookId }: { bookId: string }) {
     return () => document.removeEventListener("selectionchange", onSelectionChange);
   }, []);
 
-  function onLayoutWord(hit: LayoutWordHit) {
+  function onLayoutWord(page: number, hit: LayoutWordHit) {
     setSelectionHit(null);
-    setRequest({ surface: hit.surface, sentence: hit.sentence, before: hit.before, chapterLabel, location: { section: sectionIndex } });
+    setRequest({ surface: hit.surface, sentence: hit.sentence, before: hit.before, chapterLabel: chapterLabelFor(page), location: { section: page } });
   }
 
-  function onLayoutSelection(hit: LayoutWordHit | null) {
+  function onLayoutSelection(page: number, hit: LayoutWordHit | null) {
     if (!hit) return setSelectionHit(null);
     setSelectionHit({
-      request: { surface: hit.surface, sentence: hit.sentence, before: hit.before, chapterLabel, location: { section: sectionIndex } },
+      request: { surface: hit.surface, sentence: hit.sentence, before: hit.before, chapterLabel: chapterLabelFor(page), location: { section: page } },
       top: hit.rect.bottom + 8,
       left: hit.rect.left + hit.rect.width / 2,
     });
   }
 
+  function goTo(location: ReaderLocation) {
+    setDialog(null);
+    void jumpTo(location);
+  }
+
   // ---------------------------------------------------------------- bookmarks
   async function addBookmark() {
-    if (!book) return;
+    if (!book || !doc) return;
     const userId = await requireUserId();
-    const block = section?.blocks[locationRef.current.block];
+    const at = viewLocation();
+    const block = loaded[at.section]?.blocks[at.block];
     const { error } = await supabase.from("bookmarks").insert({
       user_id: userId,
       book_id: book.id,
-      location: locationRef.current as unknown as never,
-      progress: Number(progressRef.current.toFixed(5)),
-      label: chapterLabel?.slice(0, 200) ?? null,
+      location: at as unknown as never,
+      progress: Number(progressFor(doc.weights, at.section, at.offset).toFixed(5)),
+      label: chapterLabelFor(at.section)?.slice(0, 200) ?? null,
       excerpt: block?.text.slice(0, 200) ?? null,
     });
     if (error) toast.error(error.message);
@@ -504,10 +684,9 @@ export function Reader({ bookId }: { bookId: string }) {
   const readerTheme = prefs?.theme === "auto" || !prefs ? (resolvedTheme === "dark" ? "dark" : "light") : prefs.theme;
   const isPdf = book?.format === "pdf";
   const scanned = book?.text_status === "scanned";
-  const pdfDoc = (doc as (BookDocument & { pdf?: import("pdfjs-dist").PDFDocumentProxy }) | null)?.pdf;
-  const atEnd = doc ? sectionIndex >= doc.sectionCount - 1 : false;
+  const atEnd = doc && win ? win.last >= doc.sectionCount - 1 : false;
   const sectionLabel = doc
-    ? isPdf ? t("reader.page", { n: sectionIndex + 1, total: doc.sectionCount }) : t("reader.section", { n: sectionIndex + 1, total: doc.sectionCount })
+    ? isPdf ? t("reader.page", { n: viewSection + 1, total: doc.sectionCount }) : t("reader.section", { n: viewSection + 1, total: doc.sectionCount })
     : "";
 
   if (bookQuery.error || loadError) {
@@ -564,24 +743,42 @@ export function Reader({ bookId }: { bookId: string }) {
         </div>
       </header>
 
-      {/* Content */}
-      <main className="mx-auto max-w-3xl px-5 pb-36 pt-[calc(4.5rem+env(safe-area-inset-top))]">
-        <div ref={contentRef}>
-          {!doc || !section || !prefs ? (
+      {/* Content: the whole book as one long scroll, loaded a few sections at a time */}
+      <main className="reader-scroll mx-auto max-w-3xl px-5 pb-36 pt-[calc(4.5rem+env(safe-area-inset-top))]">
+        <div
+          ref={contentRef}
+          onPointerDown={onPressStart}
+          onPointerMove={onPressMove}
+          onPointerUp={onPressEnd}
+          onPointerCancel={cancelPress}
+          onPointerLeave={cancelPress}
+          onClickCapture={onClickCapture}
+          onContextMenu={(e) => {
+            if (press.current || suppressClick.current) e.preventDefault();
+          }}
+        >
+          {!ready ? (
             <div className="flex flex-col items-center gap-3 py-24 text-[var(--reader-muted)]" role="status">
               <Spinner />
               <span className="text-sm">{t("reader.loading")}</span>
             </div>
           ) : mode === "layout" && pdfDoc ? (
-            <div className="-mx-3 flex flex-col items-center">
-              <PdfLayoutPage pdf={pdfDoc} pageNumber={sectionIndex + 1} width={contentWidth} zoom={zoom} onWord={onLayoutWord} onSelectionText={onLayoutSelection} />
+            <div className="reader-layout -mx-3 flex flex-col items-center gap-4">
+              {win.first > 0 && <EdgeSpinner />}
+              {indices.map((i) => (
+                <section key={i} data-section={i} className="relative">
+                  <PdfLayoutPage
+                    pdf={pdfDoc}
+                    pageNumber={i + 1}
+                    width={contentWidth}
+                    zoom={zoom}
+                    onWord={(hit) => onLayoutWord(i, hit)}
+                    onSelectionText={(hit) => onLayoutSelection(i, hit)}
+                    markFraction={marker?.section === i ? marker.offset : undefined}
+                  />
+                </section>
+              ))}
             </div>
-          ) : !section.hasText ? (
-            <EmptyState
-              icon={<FileText />}
-              title={t("reader.noText")}
-              action={isPdf ? <Button onClick={() => switchMode("layout")}>{t("reader.layoutMode")}</Button> : undefined}
-            />
           ) : (
             <article
               lang="en"
@@ -591,18 +788,45 @@ export function Reader({ bookId }: { bookId: string }) {
               onPointerUp={onTextPointerUp}
               data-testid="reader-text"
             >
-              <TextSection blocks={section.blocks} matcher={matcher} matcherVersion={vocabIndex?.length ?? 0} active={request ? active : null} anchor={anchor} />
+              {win.first > 0 && <EdgeSpinner />}
+              {indices.map((i) => {
+                const section = loaded[i];
+                return (
+                  <section key={i} data-section={i} className={cn(i > win.first && "mt-10 border-t border-black/10 pt-8 dark:border-white/10")}>
+                    {isPdf && <p className="mb-3 text-center text-xs tabular-nums text-[var(--reader-muted)]" aria-hidden>{i + 1}</p>}
+                    {section.hasText ? (
+                      <TextSection
+                        blocks={section.blocks}
+                        matcher={matcher}
+                        matcherVersion={vocabIndex?.length ?? 0}
+                        active={request && active?.section === i ? active : null}
+                        anchor={anchor?.section === i ? anchor : null}
+                        marked={marker?.section === i && marker.char !== undefined ? { block: marker.block, char: marker.char } : null}
+                      />
+                    ) : (
+                      <div className="flex flex-col items-center gap-2 py-8 text-center text-sm text-[var(--reader-muted)]">
+                        <FileText className="size-5" />
+                        <p>{t("reader.noText")}</p>
+                        {isPdf && <Button size="sm" variant="outline" onClick={() => switchMode("layout")}>{t("reader.layoutMode")}</Button>}
+                      </div>
+                    )}
+                  </section>
+                );
+              })}
             </article>
           )}
 
-          {doc && section && (
-            <div className="mt-10 flex justify-center">
+          {ready && (
+            <div className="mt-10 flex flex-col items-center gap-3 text-center">
               {atEnd ? (
-                <p className="text-sm text-[var(--reader-muted)]">{t("reader.endOfBook")}</p>
+                <>
+                  <p className="text-sm text-[var(--reader-muted)]">{t("reader.endOfBook")}</p>
+                  {progress < 0.999 && (
+                    <Button variant="outline" onClick={markEnd}><CheckCheck /> {t("reader.finishBook")}</Button>
+                  )}
+                </>
               ) : (
-                <Button variant="outline" size="lg" onClick={() => goToSection(sectionIndex + 1)}>
-                  {t("reader.next")} <ChevronRight className="rtl:rotate-180" />
-                </Button>
+                <EdgeSpinner />
               )}
             </div>
           )}
@@ -611,16 +835,13 @@ export function Reader({ bookId }: { bookId: string }) {
 
       {/* Bottom bar */}
       <footer className="fixed inset-x-0 bottom-0 z-30 border-t border-black/5 bg-[var(--reader-bg)]/92 pb-safe backdrop-blur dark:border-white/5">
-        <div className="mx-auto flex h-14 max-w-4xl items-center gap-2 px-2">
-          <Button variant="ghost" size="icon" aria-label={t("reader.previous")} disabled={!doc || sectionIndex === 0} onClick={() => goToSection(sectionIndex - 1)}>
-            <ChevronLeft className="rtl:rotate-180" />
-          </Button>
+        <div className="mx-auto flex h-14 max-w-4xl items-center gap-2 px-3">
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             <div className="h-1 w-full overflow-hidden rounded-full bg-black/10 dark:bg-white/10">
               <div className="h-full bg-primary transition-[width]" style={{ width: `${progress * 100}%` }} />
             </div>
-            <div className="flex justify-between text-[11px] tabular-nums text-[var(--reader-muted)]">
-              <span>{sectionLabel}</span>
+            <div className="flex justify-between gap-2 text-[11px] tabular-nums text-[var(--reader-muted)]">
+              <span className="truncate">{marker ? sectionLabel : t("reader.markHint")}</span>
               <span data-testid="reader-progress">{Math.round(progress * 100)}%</span>
             </div>
           </div>
@@ -630,8 +851,15 @@ export function Reader({ bookId }: { bookId: string }) {
               <Button variant="ghost" size="icon-sm" aria-label="Zoom in" onClick={() => setZoom((z) => Math.min(3, +(z + 0.2).toFixed(1)))}><Plus /></Button>
             </>
           )}
-          <Button variant="ghost" size="icon" aria-label={t("reader.next")} disabled={!doc || atEnd} onClick={() => goToSection(sectionIndex + 1)}>
-            <ChevronRight className="rtl:rotate-180" />
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={t("reader.goToMark")}
+            title={t("reader.goToMark")}
+            disabled={!marker}
+            onClick={() => marker && goTo(marker)}
+          >
+            <Flag className="text-yellow-500" />
           </Button>
         </div>
       </footer>
@@ -677,15 +905,12 @@ export function Reader({ bookId }: { bookId: string }) {
               onSubmit={(e) => {
                 e.preventDefault();
                 const value = Number(new FormData(e.currentTarget).get("page"));
-                if (value >= 1) {
-                  goToSection(value - 1);
-                  setDialog(null);
-                }
+                if (value >= 1) goTo({ section: Math.min(value, doc.sectionCount) - 1, block: 0, offset: 0 });
               }}
             >
               <div className="flex-1 space-y-1">
                 <Label htmlFor="goto-page">{t("reader.goToPage")}</Label>
-                <Input id="goto-page" name="page" type="number" min={1} max={doc.sectionCount} inputMode="numeric" defaultValue={sectionIndex + 1} />
+                <Input id="goto-page" name="page" type="number" min={1} max={doc.sectionCount} inputMode="numeric" defaultValue={viewSection + 1} />
               </div>
               <Button type="submit">{t("common.continue")}</Button>
             </form>
@@ -695,13 +920,10 @@ export function Reader({ bookId }: { bookId: string }) {
               <li key={`${entry.section}-${i}`}>
                 <button
                   type="button"
-                  onClick={() => {
-                    goToSection(entry.section);
-                    setDialog(null);
-                  }}
+                  onClick={() => goTo({ section: entry.section, block: 0, offset: 0 })}
                   className={cn(
                     "w-full rounded-md px-2 py-2 text-start text-sm hover:bg-accent",
-                    entry.section === sectionIndex && "bg-primary/10 font-semibold text-primary",
+                    entry.section === viewSection && "bg-primary/10 font-semibold text-primary",
                   )}
                   style={{ paddingInlineStart: `${0.5 + (entry.level - 1) * 0.9}rem` }}
                   dir="auto"
@@ -718,7 +940,7 @@ export function Reader({ bookId }: { bookId: string }) {
       <Dialog open={dialog === "bookmarks"} onOpenChange={(o) => !o && setDialog(null)}>
         <DialogContent side="right" closeLabel={t("common.close")}>
           <DialogHeader><DialogTitle>{t("reader.bookmarks")}</DialogTitle></DialogHeader>
-          <Button onClick={() => void addBookmark()} disabled={!section}><BookmarkPlus /> {t("reader.addBookmark")}</Button>
+          <Button onClick={() => void addBookmark()} disabled={!ready}><BookmarkPlus /> {t("reader.addBookmark")}</Button>
           {!bookmarksQuery.data?.length ? (
             <p className="text-sm text-muted-foreground">{t("reader.noBookmarks")}</p>
           ) : (
@@ -727,14 +949,7 @@ export function Reader({ bookId }: { bookId: string }) {
                 const loc: ReaderLocation = parseLocation(bm.location) ?? { ...locateProgress(doc?.weights ?? [1], Number(bm.progress)), block: 0 };
                 return (
                   <li key={bm.id} className="flex items-start gap-2 rounded-lg border p-2">
-                    <button
-                      type="button"
-                      className="min-w-0 flex-1 text-start"
-                      onClick={() => {
-                        goToSection(loc.section, { block: loc.block, offset: loc.offset });
-                        setDialog(null);
-                      }}
-                    >
+                    <button type="button" className="min-w-0 flex-1 text-start" onClick={() => goTo({ section: loc.section, block: loc.block, offset: loc.offset })}>
                       <p className="text-sm font-medium" dir="auto">{bm.label ?? `${Math.round(Number(bm.progress) * 100)}%`}</p>
                       {bm.excerpt && <p className="line-clamp-2 text-xs text-muted-foreground" dir="auto">{bm.excerpt}</p>}
                     </button>
@@ -793,6 +1008,14 @@ export function Reader({ bookId }: { bookId: string }) {
           )}
         </DialogContent>
       </Dialog>
+    </div>
+  );
+}
+
+function EdgeSpinner() {
+  return (
+    <div className="flex justify-center py-6 text-[var(--reader-muted)]" aria-hidden>
+      <Spinner />
     </div>
   );
 }

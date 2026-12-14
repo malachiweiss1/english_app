@@ -1,6 +1,6 @@
 import { test, expect, aiCalls, db, login } from "./fixtures";
 import { makePdf, makeTxtBook, paragraphsToPages, RIVER_PARAGRAPHS } from "./books";
-import { openBook, uploadFile, word } from "./helpers";
+import { longPress, openBook, scrollToSection, uploadFile, word } from "./helpers";
 
 test.describe("library, reader & contextual translation", () => {
   test("TXT upload extracts metadata; words are clickable and translated in context; cache avoids repeat AI calls", async ({ authed: page, user }) => {
@@ -67,28 +67,44 @@ test.describe("library, reader & contextual translation", () => {
     await expect(panel.getByTestId("translation-he")).toHaveText("ציפה ל");
   });
 
-  test("reading position is saved and restored across reloads and devices", async ({ authed: page, user, browser }) => {
+  test("the book is one long scroll and only a long-press mark moves the reading position", async ({ authed: page, user, browser }) => {
     await uploadFile(page, "position.txt", "text/plain", Buffer.from(makeTxtBook(3)));
     await openBook(page, "The River House");
-    await page.getByRole("contentinfo").getByRole("button", { name: "Next" }).click();
-    await expect(page.getByRole("contentinfo").getByText("2 / ")).toBeVisible();
-    await page.getByTestId("reader-text").locator("p").nth(12).scrollIntoViewIfNeeded();
-    await page.mouse.wheel(0, 400);
-    // Position is saved to the server (throttled) — wait for it.
+    await expect(page.getByRole("contentinfo").getByText("Long-press a word to mark where you stopped")).toBeVisible();
+
+    // Scrolling loads the next sections into the same page — no Next button.
+    const second = await scrollToSection(page, 1);
+    await expect(page.getByRole("contentinfo").getByRole("button", { name: "Next" })).toHaveCount(0);
+    // Scrolling alone does not advance progress or save a position.
+    await page.waitForTimeout(1500);
+    await expect(page.getByTestId("reader-progress")).toHaveText("0%");
+    expect((await db().query("select 1 from public.reading_positions where user_id = $1", [user.id])).rowCount).toBe(0);
+
+    const target = second.locator("span.w").nth(40);
+    const text = (await target.textContent())!;
+    const char = Number(await target.getAttribute("data-s"));
+    const block = Number(await target.getAttribute("data-b"));
+    await longPress(page, target);
+    await expect(target).toHaveClass(/\bmarked\b/);
+    // The press that marks does not also open the translation.
+    await expect(page.getByTestId("translation-panel")).toHaveCount(0);
+    await expect(page.getByTestId("reader-progress")).not.toHaveText("0%");
     await expect.poll(async () => {
-      const { rows } = await db().query("select location from public.reading_positions where user_id = $1", [user.id]);
-      return rows[0]?.location?.section;
-    }, { timeout: 20_000 }).toBe(1);
+      const { rows } = await db().query("select location, progress from public.reading_positions where user_id = $1", [user.id]);
+      return rows[0] ? { section: rows[0].location.section, block: rows[0].location.block, char: rows[0].location.char, p: Number(rows[0].progress) > 0.33 } : null;
+    }, { timeout: 10_000 }).toEqual({ section: 1, block, char, p: true });
 
+    // Reopening (and another device with no local storage) lands on the yellow word.
     await page.reload();
-    await expect(page.getByRole("contentinfo").getByText("2 / ")).toBeVisible();
+    const marked = page.getByTestId("reader-text").locator("span.w.marked");
+    await expect(marked).toHaveText(text);
+    await expect(marked).toBeInViewport();
 
-    // A second "device" (fresh browser context, no local storage) resumes at the same place.
     const other = await browser.newContext();
     const page2 = await other.newPage();
     await login(page2, user.email);
     await openBook(page2, "The River House");
-    await expect(page2.getByRole("contentinfo").getByText("2 / ")).toBeVisible();
+    await expect(page2.getByTestId("reader-text").locator("span.w.marked")).toBeInViewport();
     await other.close();
   });
 
@@ -108,8 +124,12 @@ test.describe("library, reader & contextual translation", () => {
     await page.getByTestId("translation-panel").getByRole("button", { name: "Close", exact: true }).click();
 
     await page.getByRole("button", { name: "Original layout" }).click();
-    await expect(page.getByTestId("pdf-layout-page").locator("canvas")).toBeVisible();
-    await expect(page.getByTestId("pdf-layout-page").locator(".textLayer span").first()).toBeAttached();
+    await expect(page.getByTestId("pdf-layout-page").first().locator("canvas")).toBeVisible();
+    await expect(page.getByTestId("pdf-layout-page").first().locator(".textLayer span").first()).toBeAttached();
+    // Long-press on the page image marks the position too (a yellow line on that page).
+    await longPress(page, page.getByTestId("pdf-layout-page").first());
+    await expect(page.getByTestId("page-mark")).toBeVisible();
+    await expect.poll(async () => (await db().query("select mode from public.reading_positions where user_id = $1", [user.id])).rows[0]?.mode).toBe("layout");
   });
 
   test("scanned PDFs are detected and the user is warned (no silent failure)", async ({ authed: page, user }) => {
@@ -121,7 +141,7 @@ test.describe("library, reader & contextual translation", () => {
     await expect(page.getByText("Scanned", { exact: true })).toBeVisible();
 
     await openBook(page, "Scanned Book");
-    await expect(page.getByTestId("pdf-layout-page").locator("canvas")).toBeVisible();
+    await expect(page.getByTestId("pdf-layout-page").first().locator("canvas")).toBeVisible();
   });
 
   test("unsupported files are rejected with a message", async ({ authed: page }) => {

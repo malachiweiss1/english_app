@@ -10,6 +10,7 @@ export type VocabularyMatcher = {
 };
 
 export interface ActiveRange {
+  section: number;
   block: number;
   start: number;
   end: number;
@@ -23,13 +24,14 @@ interface BlockProps {
   activeStart?: number;
   activeEnd?: number;
   anchorStart?: number;
+  markedStart?: number;
 }
 
 /**
  * One paragraph. Every English word becomes a span carrying its character offsets so the
  * click handler can recover the exact word and its sentence without touching the DOM text.
  */
-const InteractiveBlock = memo(function InteractiveBlock({ block, index, matcher, activeStart, activeEnd, anchorStart }: BlockProps) {
+const InteractiveBlock = memo(function InteractiveBlock({ block, index, matcher, activeStart, activeEnd, anchorStart, markedStart }: BlockProps) {
   const tokens = useMemo(() => tokenize(block.text), [block.text]);
   // matcherVersion is part of the memo comparison so highlights refresh after saving.
   const saved = useMemo(() => (matcher ? matcher.matchTokens(tokens) : new Map<number, string>()), [matcher, tokens]);
@@ -42,7 +44,7 @@ const InteractiveBlock = memo(function InteractiveBlock({ block, index, matcher,
     return (
       <span
         key={token.start}
-        className={cn("w", vocabId && "saved", isSingleActive && "active", inActive && !isSingleActive && "range", anchorStart === token.start && "active")}
+        className={cn("w", vocabId && "saved", isSingleActive && "active", inActive && !isSingleActive && "range", anchorStart === token.start && "active", markedStart === token.start && "marked")}
         data-b={index}
         data-s={token.start}
         data-e={token.end}
@@ -68,12 +70,15 @@ export function TextSection({
   matcherVersion,
   active,
   anchor,
+  marked,
 }: {
   blocks: Block[];
   matcher: VocabularyMatcher | null;
   matcherVersion: number;
   active: ActiveRange | null;
   anchor: ActiveRange | null;
+  /** The "read up to here" word in this section, if any. */
+  marked?: { block: number; char: number } | null;
 }) {
   return (
     <>
@@ -87,6 +92,7 @@ export function TextSection({
           activeStart={active?.block === i ? active.start : undefined}
           activeEnd={active?.block === i ? active.end : undefined}
           anchorStart={anchor?.block === i ? anchor.start : undefined}
+          markedStart={marked?.block === i ? marked.char : undefined}
         />
       ))}
     </>

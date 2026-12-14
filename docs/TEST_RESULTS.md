@@ -6,10 +6,10 @@ Run on 2026-12-13 in the development container against the local Supabase stack 
 |---|---|---|
 | Lint | `npm run lint` | clean |
 | Types | `npm run typecheck` | clean |
-| Unit tests | `npm test` | 70 / 70 passed |
+| Unit tests | `npm test` | 72 / 72 passed |
 | Database tests | `npm run test:db` | 22 / 22 passed |
 | Production build | `npm run build` | succeeded (20 routes) |
-| End-to-end | `npm run test:e2e` | 27 / 27 passed (24 desktop Chromium, 3 iPhone 13 viewport) |
+| End-to-end | `npm run test:e2e` | 28 / 28 passed (24 desktop Chromium, 4 iPhone 13 viewport) |
 
 ## End-to-end coverage
 
@@ -26,7 +26,7 @@ Run on 2026-12-13 in the development container against the local Supabase stack 
 ✓  10 [desktop] › tests/e2e/exercises.spec.ts:100:3 › AI exercises, evaluation and adaptive tracking › conversation with corrections (978ms)
 ✓  11 [desktop] › tests/e2e/library-reader.spec.ts:6:3 › library, reader & contextual translation › TXT upload extracts metadata; words are clickable and translated in context; cache avoids repeat AI calls (1.9s)
 ✓  12 [desktop] › tests/e2e/library-reader.spec.ts:58:3 › library, reader & contextual translation › multi-word selection is translated as a phrase (1.3s)
-✓  13 [desktop] › tests/e2e/library-reader.spec.ts:70:3 › library, reader & contextual translation › reading position is saved and restored across reloads and devices (8.1s)
+✓  13 [desktop] › tests/e2e/library-reader.spec.ts:70:3 › library, reader & contextual translation › the book is one long scroll and only a long-press mark moves the reading position
 ✓  14 [desktop] › tests/e2e/library-reader.spec.ts:95:3 › library, reader & contextual translation › PDF upload: text extraction, page navigation and original layout mode (2.3s)
 ✓  15 [desktop] › tests/e2e/library-reader.spec.ts:115:3 › library, reader & contextual translation › scanned PDFs are detected and the user is warned (no silent failure) (1.5s)
 ✓  16 [desktop] › tests/e2e/library-reader.spec.ts:127:3 › library, reader & contextual translation › unsupported files are rejected with a message (720ms)
@@ -39,7 +39,8 @@ Run on 2026-12-13 in the development container against the local Supabase stack 
 ✓  23 [desktop] › tests/e2e/vocabulary-srs.spec.ts:79:3 › vocabulary, spaced repetition, XP and goals › editing and deleting a vocabulary entry (2.3s)
 ✓  24 [mobile] › tests/e2e/mobile.spec.ts:6:3 › mobile (iPhone viewport) › bottom navigation works and pages do not overflow horizontally (1.7s)
 ✓  25 [mobile] › tests/e2e/mobile.spec.ts:18:3 › mobile (iPhone viewport) › tapping a word opens the translation panel inside the viewport (1.4s)
-✓  26 [mobile] › tests/e2e/mobile.spec.ts:33:3 › mobile (iPhone viewport) › Hebrew interface switches to RTL (897ms)
+✓  26 [mobile] › tests/e2e/mobile.spec.ts › mobile (iPhone viewport) › touch long-press marks the word; a normal tap still translates
+✓  27 [mobile] › tests/e2e/mobile.spec.ts › mobile (iPhone viewport) › Hebrew interface switches to RTL
 26 passed (55.3s)
 ```
 
