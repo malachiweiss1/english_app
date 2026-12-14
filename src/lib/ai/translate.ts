@@ -30,9 +30,12 @@ Rules:
 - For contractions, explain the expansion in note.
 - For a full sentence, give a natural Hebrew translation, set phrase_type "sentence", lemma to the sentence, part_of_speech "sentence".
 - definition_en: one short learner-friendly definition of this sense. example_en: a NEW simple sentence (do not copy the book).
-- word_family (single words and phrasal verbs only; [] for sentences): the forms a learner should know, each with a short Hebrew label and Hebrew meaning.
+- word_family (single words and phrasal verbs only; [] for sentences): the forms a learner should know, each with a Hebrew label, Hebrew meaning and its own example.
   Verbs: base, 3rd person ("goes"), past, past participle, -ing. Nouns: plural (and irregular forms). Adjectives: comparative, superlative.
-  Then up to 5 common related words from the same root (kind "related"), e.g. happy -> happiness, unhappy, happily. Skip forms identical to another entry.
+  Then up to 4 common related words from the same root (kind "related"), e.g. happy -> happiness, unhappy, happily. Skip forms identical to another entry.
+  label_he must be grammatically correct for the form: "beams" as a verb is "הווה, גוף שלישי יחיד" (not "יחיד"), as a noun "רבים"; "beamed" is "עבר (V2)"; past participle "V3"; "-ing" form "צורת ing". If the base form is both a noun and a verb, say so: "פועל / שם עצם".
+  translation_he is the meaning of THAT form (plural noun -> Hebrew plural; past verb -> Hebrew past).
+  example_en: one short, everyday sentence (max ~12 words) using exactly that form, different for each form and not copied from the book; example_he: its natural Hebrew translation.
 - Hebrew text must be in Hebrew script without nikud, except where needed for clarity.
 - Use only real, standard Hebrew words a native speaker would write; never invent, transliterate or garble words. Translate time expressions naturally ("this evening" = "הערב", "late this evening" = "מאוחר יותר הערב").
 - Before answering, re-read translation_he: it must be fluent Hebrew that a native speaker would accept, and must cover the whole selection.
@@ -102,7 +105,7 @@ export async function translateInContext(
       }],
       schema: translationSchema,
       temperature: 0.2,
-      maxOutputTokens: 2048,
+      maxOutputTokens: 4096,
       store,
       deps,
       // Phrases and sentences are harder to translate well; so is a translation the reader rejected.
@@ -159,7 +162,7 @@ export async function findOfflineMeaning(supabase: TypedSupabaseClient, selectio
         ipa: v.ipa ?? "",
         forms: v.forms ?? [],
         note: "",
-        word_family: parseWordFamily(v.word_family),
+        word_family: parseWordFamily(v.word_family).map((f) => ({ ...f, example_en: f.example_en ?? "", example_he: f.example_he ?? "" })),
       },
     };
   }

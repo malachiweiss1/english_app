@@ -48,8 +48,8 @@ function translation(userText) {
     forms: [],
     note: "",
     word_family: words.length > 1 ? [] : [
-      { form: `${lemma}s`, label_he: "רבים", translation_he: he, kind: "inflection" },
-      { form: `${lemma}y`, label_he: "שם תואר", translation_he: `קשור ל${he}`, kind: "related" },
+      { form: `${lemma}s`, label_he: "רבים", translation_he: he, kind: "inflection", example_en: `There are two ${lemma}s here.`, example_he: `יש כאן שני ${he}.` },
+      { form: `${lemma}y`, label_he: "שם תואר", translation_he: `קשור ל${he}`, kind: "related", example_en: `It looks very ${lemma}y.`, example_he: `זה נראה מאוד קשור ל${he}.` },
     ],
   };
 }
@@ -110,6 +110,51 @@ function chat(userText) {
   };
 }
 
+// ---- Project Gutenberg doubles (GUTENDEX_BASE_URL=/gutendex, GUTENBERG_BASE_URL=/gutenberg) ----
+const CATALOG = [
+  { id: 1342, title: "Pride and Prejudice", authors: [{ name: "Austen, Jane" }], subjects: ["Love stories"], download_count: 90000 },
+  { id: 84, title: "Frankenstein; Or, The Modern Prometheus", authors: [{ name: "Shelley, Mary Wollstonecraft" }], subjects: ["Science fiction"], download_count: 80000 },
+  { id: 9999, title: "No Epub Here", authors: [], subjects: [], download_count: 5, noEpub: true },
+].map(({ noEpub, ...b }) => ({
+  ...b,
+  copyright: false,
+  formats: noEpub ? { "text/plain; charset=us-ascii": "x" } : { "application/epub+zip": `https://www.gutenberg.org/ebooks/${b.id}.epub3.images` },
+}));
+
+async function makeEpub(title, author) {
+  const { default: JSZip } = await import("jszip");
+  const zip = new JSZip();
+  zip.file("mimetype", "application/epub+zip", { compression: "STORE" });
+  zip.file("META-INF/container.xml", `<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles></container>`);
+  zip.file("OEBPS/content.opf", `<?xml version="1.0" encoding="UTF-8"?><package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id"><metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">test-${title}</dc:identifier><dc:title>${title}</dc:title><dc:creator>${author}</dc:creator><dc:language>en</dc:language></metadata><manifest><item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/><item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>`);
+  zip.file("OEBPS/nav.xhtml", `<?xml version="1.0" encoding="UTF-8"?><html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>Contents</title></head><body><nav epub:type="toc"><ol><li><a href="c1.xhtml">Chapter 1</a></li></ol></nav></body></html>`);
+  zip.file("OEBPS/c1.xhtml", `<?xml version="1.0" encoding="UTF-8"?><html xmlns="http://www.w3.org/1999/xhtml"><head><title>Chapter 1</title></head><body><h1>Chapter 1</h1><p>It is a truth universally acknowledged, that a single man in possession of a good fortune, must be in want of a wife.</p><p>The old house stands by the river, and the garden is quiet in the morning.</p></body></html>`);
+  return zip.generateAsync({ type: "nodebuffer", mimeType: "application/epub+zip" });
+}
+
+async function catalogRoute(req, res, send) {
+  const url = new URL(req.url ?? "/", "http://x");
+  if (url.pathname === "/gutendex/books") {
+    const q = (url.searchParams.get("search") ?? "").toLowerCase();
+    const topic = (url.searchParams.get("topic") ?? "").toLowerCase();
+    const results = CATALOG.filter((b) =>
+      (!q || `${b.title} ${b.authors.map((a) => a.name).join(" ")}`.toLowerCase().includes(q)) &&
+      (!topic || b.subjects.some((s) => s.toLowerCase().includes(topic))));
+    send(200, { count: results.length, next: null, previous: null, results });
+    return true;
+  }
+  const m = /^\/gutenberg\/ebooks\/(\d+)\.(epub3\.images|epub\.images|epub\.noimages)$/.exec(url.pathname);
+  if (m) {
+    const book = CATALOG.find((b) => b.id === Number(m[1]) && b.formats["application/epub+zip"]);
+    if (!book) { send(404, { error: "not found" }); return true; }
+    const buffer = await makeEpub(book.title, book.authors[0]?.name.split(", ").reverse().join(" ") ?? "");
+    res.writeHead(200, { "content-type": "application/epub+zip", "content-length": buffer.length });
+    res.end(buffer);
+    return true;
+  }
+  return false;
+}
+
 const server = createServer(async (req, res) => {
   let body = "";
   for await (const chunk of req) body += chunk;
@@ -123,6 +168,7 @@ const server = createServer(async (req, res) => {
     return send(200, { mode });
   }
   if (req.url === "/__stats") return send(200, { calls, mode });
+  if (await catalogRoute(req, res, send)) return;
   if (/\/models(\?|$)/.test(req.url ?? "") && req.method === "GET") {
     return send(200, { models: [
       { name: "models/gemini-2.5-flash-lite", displayName: "Gemini 2.5 Flash-Lite", supportedGenerationMethods: ["generateContent"] },

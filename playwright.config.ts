@@ -46,6 +46,8 @@ export default defineConfig({
       env: {
         GEMINI_API_KEY: "fake-key-for-local-tests",
         GEMINI_API_BASE_URL: "http://127.0.0.1:8787/v1beta",
+        GUTENDEX_BASE_URL: "http://127.0.0.1:8787/gutendex",
+        GUTENBERG_BASE_URL: "http://127.0.0.1:8787/gutenberg",
         GEMINI_RPM_LIMIT: "100",
         GEMINI_MAX_RETRIES: "0",
       },

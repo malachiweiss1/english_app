@@ -4,7 +4,7 @@ import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { AlertTriangle, BookPlus, CheckCircle2, MoreVertical, Pencil, Search, Trash2, Upload } from "lucide-react";
+import { AlertTriangle, BookPlus, CheckCircle2, Compass, MoreVertical, Pencil, Search, Trash2, Upload } from "lucide-react";
 import { DropdownMenu } from "radix-ui";
 import { deleteBook, uploadBook } from "@/lib/books";
 import { queryKeys, requireUserId, useBooks, type BookWithProgress } from "@/lib/data/hooks";
@@ -80,10 +80,15 @@ export function LibraryView() {
       <PageHeader
         title={t("library.title")}
         actions={
+          <>
+          <Button asChild variant="outline" data-testid="discover-books">
+            <Link href="/library/discover"><Compass /><span className="hidden sm:inline">{t("catalog.browse")}</span></Link>
+          </Button>
           <Button onClick={() => fileInput.current?.click()} disabled={busy} data-testid="upload-button">
             {busy ? <Spinner className="size-4" /> : <Upload />}
             <span className="hidden sm:inline">{busy ? t(`library.${stage}`) : t("library.upload")}</span>
           </Button>
+          </>
         }
       />
       <input
@@ -121,7 +126,12 @@ export function LibraryView() {
           icon={<BookPlus />}
           title={t("library.empty")}
           description={t("library.emptyHint")}
-          action={<Button onClick={() => fileInput.current?.click()} disabled={busy}><Upload /> {t("library.upload")}</Button>}
+          action={
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button asChild><Link href="/library/discover"><Compass /> {t("catalog.browse")}</Link></Button>
+              <Button variant="outline" onClick={() => fileInput.current?.click()} disabled={busy}><Upload /> {t("library.upload")}</Button>
+            </div>
+          }
         />
       ) : !filtered.length ? (
         <p className="py-10 text-center text-sm text-muted-foreground">{t("library.noResults")}</p>

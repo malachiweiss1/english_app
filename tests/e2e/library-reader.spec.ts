@@ -27,6 +27,8 @@ test.describe("library, reader & contextual translation", () => {
     // A single tapped word is saved automatically, with its word forms.
     await expect(panel.getByRole("button", { name: "Saved" })).toBeVisible();
     await expect(panel.getByTestId("word-family")).toContainText("banks");
+    // Each form comes with its own example sentence and translation.
+    await expect(panel.getByTestId("word-form").filter({ hasText: "banks" }).getByTestId("word-form-example")).toContainText("There are two banks here.");
     await expect(page.getByTestId("reader-text").locator("span.w.saved", { hasText: /^bank$/ }).first()).toBeVisible();
 
     // "bank" in the money sentence → financial meaning (context-aware cache key).
@@ -51,7 +53,7 @@ test.describe("library, reader & contextual translation", () => {
     expect(vocab.rows[0]).toMatchObject({ lemma: "bank", translation_he: "גדה" });
     // The book sentence is the source, not repeated as an example.
     expect(vocab.rows[0].examples.map((e: { source: string }) => e.source)).toEqual(["ai"]);
-    expect(vocab.rows[0].word_family).toContainEqual(expect.objectContaining({ form: "banks", kind: "inflection" }));
+    expect(vocab.rows[0].word_family).toContainEqual(expect.objectContaining({ form: "banks", kind: "inflection", example_en: "There are two banks here." }));
     expect(vocab.rows[0].source_sentence).toContain("walked down to the bank");
     const cards = await db().query("select direction from public.vocabulary_cards where user_id = $1 order by direction", [user.id]);
     expect(cards.rows.map((r) => r.direction)).toEqual(["en_he", "he_en"]);

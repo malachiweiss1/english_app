@@ -6,9 +6,17 @@ import { z } from "zod";
 
 export const wordFamilyItem = z.object({
   form: z.string().min(1).max(60).describe("The English form, e.g. 'ran', 'running', 'runner'"),
-  label_he: z.string().max(40).describe("Short Hebrew grammatical label, e.g. 'עבר', 'רבים', 'שם עצם'"),
+  label_he: z.string().max(60).describe("Accurate short Hebrew grammatical label, e.g. 'עבר (V2)', 'רבים', 'הווה, גוף שלישי יחיד'"),
   translation_he: z.string().max(120).describe("Hebrew meaning of this form"),
   kind: z.enum(["inflection", "related"]).describe("inflection = same word inflected; related = other word from the same root"),
+  example_en: z.string().max(200).describe("A short, simple sentence that uses exactly this form"),
+  example_he: z.string().max(200).describe("Hebrew translation of example_en"),
+});
+
+/** Stored entries saved before per-form examples existed have no example fields. */
+const storedWordFamilyItem = wordFamilyItem.extend({
+  example_en: z.string().max(200).optional(),
+  example_he: z.string().max(200).optional(),
 });
 
 export const translationSchema = z.object({
@@ -26,12 +34,12 @@ export const translationSchema = z.object({
   word_family: z.array(wordFamilyItem).max(12).describe("Inflections and related words of the lemma; empty for sentences"),
 });
 export type TranslationResult = z.infer<typeof translationSchema>;
-export type WordFamilyItem = z.infer<typeof wordFamilyItem>;
+export type WordFamilyItem = z.infer<typeof storedWordFamilyItem>;
 
 export function parseWordFamily(value: unknown): WordFamilyItem[] {
   if (!Array.isArray(value)) return [];
   return value.flatMap((item) => {
-    const parsed = wordFamilyItem.safeParse(item);
+    const parsed = storedWordFamilyItem.safeParse(item);
     return parsed.success ? [parsed.data] : [];
   });
 }

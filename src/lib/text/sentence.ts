@@ -54,6 +54,8 @@ export function extractSentence(text: string, selStart: number, selEnd: number =
   for (let i = selStart - 1; i >= 0; i--) {
     if (isBoundary(text, i)) {
       start = i + 1;
+      // Closing quotes/brackets right after the terminator belong to the previous sentence.
+      while (start < selStart && /["'”’)\]]/.test(text[start])) start++;
       break;
     }
   }

@@ -31,7 +31,7 @@ export const en = {
   weekly: { xp: "XP", reading_minutes: "Reading minutes", new_words: "New words" },
   library: {
     title: "Library", upload: "Add book", uploading: "Uploading…", processing: "Reading the file…",
-    search: "Search title or author", empty: "No books yet", emptyHint: "Upload a PDF, EPUB or TXT book to start reading.",
+    search: "Search title or author", empty: "No books yet", emptyHint: "Pick a free classic, or upload your own PDF, EPUB or TXT book.",
     noResults: "No books match your search.", scanned: "Scanned PDF: no selectable text was found. Translation is unavailable; use the original layout view.",
     partial: "Some pages have no selectable text (possibly scanned).", editTitle: "Edit book details",
     titleLabel: "Title", authorLabel: "Author", descriptionLabel: "Description", deleteBook: "Delete book",
@@ -39,6 +39,13 @@ export const en = {
     unsupported: "Unsupported file type. Use PDF, EPUB or TXT.", tooLarge: "The file is larger than 50 MB.",
     uploadFailed: "Upload failed: {message}", uploaded: "\"{title}\" added to your library.",
     read: "Read", scannedBadge: "Scanned", partialBadge: "Partial", finished: "Finished", notStarted: "Not started", pages: "{n} pages", sections: "{n} sections",
+  },
+  catalog: {
+    title: "Discover books", subtitle: "Free classics from Project Gutenberg", search: "Search title or author", topics: "Topics",
+    topic: { popular: "Popular", adventure: "Adventure", detective: "Mystery", love: "Love stories", children: "Children", science_fiction: "Science fiction", short_stories: "Short stories", humor: "Humour" },
+    add: "Add", adding: "Adding…", inLibrary: "In my books", readNow: "Read now", more: "Load more", noResults: "No books found.",
+    unavailable: "The book catalogue is not reachable right now.", downloadFailed: "The book could not be downloaded. Try again later.", tooLarge: "This book is too large to add from here.",
+    credit: "Public-domain books from Project Gutenberg (gutenberg.org).", browse: "Discover books",
   },
   reader: {
     loading: "Opening book…", textMode: "Text", layoutMode: "Original layout", fontSize: "Font size",
@@ -171,7 +178,7 @@ export const he: Messages = {
   weekly: { xp: "XP", reading_minutes: "דקות קריאה", new_words: "מילים חדשות" },
   library: {
     title: "ספרייה", upload: "הוסף ספר", uploading: "מעלה…", processing: "קורא את הקובץ…",
-    search: "חיפוש לפי כותר או מחבר", empty: "אין ספרים עדיין", emptyHint: "העלה ספר PDF, EPUB או TXT כדי להתחיל לקרוא.",
+    search: "חיפוש לפי כותר או מחבר", empty: "אין ספרים עדיין", emptyHint: "בחר ספר מופת בחינם, או העלה ספר משלך (PDF, EPUB או TXT).",
     noResults: "אין ספרים שתואמים לחיפוש.", scanned: "PDF סרוק: לא נמצא טקסט שניתן לבחור. התרגום אינו זמין; השתמש בתצוגת הפריסה המקורית.",
     partial: "בחלק מהעמודים אין טקסט שניתן לבחור (ייתכן שהם סרוקים).", editTitle: "עריכת פרטי הספר",
     titleLabel: "כותר", authorLabel: "מחבר", descriptionLabel: "תיאור", deleteBook: "מחק ספר",
@@ -179,6 +186,13 @@ export const he: Messages = {
     unsupported: "סוג קובץ לא נתמך. השתמש ב-PDF, EPUB או TXT.", tooLarge: "הקובץ גדול מ-50MB.",
     uploadFailed: "ההעלאה נכשלה: {message}", uploaded: "\"{title}\" נוסף לספרייה.",
     read: "קרא", scannedBadge: "סרוק", partialBadge: "חלקי", finished: "הסתיים", notStarted: "טרם התחיל", pages: "{n} עמודים", sections: "{n} חלקים",
+  },
+  catalog: {
+    title: "גילוי ספרים", subtitle: "ספרי מופת בחינם מפרויקט גוטנברג", search: "חיפוש לפי שם ספר או מחבר", topics: "נושאים",
+    topic: { popular: "פופולרי", adventure: "הרפתקאות", detective: "בלשי", love: "אהבה", children: "ילדים", science_fiction: "מדע בדיוני", short_stories: "סיפורים קצרים", humor: "הומור" },
+    add: "הוסף", adding: "מוסיף…", inLibrary: "בספרים שלי", readNow: "לקריאה", more: "עוד ספרים", noResults: "לא נמצאו ספרים.",
+    unavailable: "קטלוג הספרים לא זמין כרגע.", downloadFailed: "לא הצלחנו להוריד את הספר. נסה שוב מאוחר יותר.", tooLarge: "הספר הזה גדול מדי להוספה מכאן.",
+    credit: "ספרים בנחלת הכלל מפרויקט גוטנברג (gutenberg.org).", browse: "גילוי ספרים",
   },
   reader: {
     loading: "פותח את הספר…", textMode: "טקסט", layoutMode: "פריסה מקורית", fontSize: "גודל גופן",
