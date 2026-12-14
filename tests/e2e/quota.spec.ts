@@ -40,8 +40,8 @@ test.describe("AI quota exhaustion", () => {
 
     // …while flashcard reviews work fully offline from AI.
     await page.goto("/vocabulary/review");
-    await page.getByTestId("show-answer").click();
-    await page.getByTestId("rate-3").click();
+    await page.locator('[data-testid="choice"][data-correct="true"]').click();
+    await page.getByTestId("next-card").click();
     await expect.poll(async () => (await db().query("select count(*)::int as n from public.vocabulary_reviews where user_id = $1", [user.id])).rows[0].n).toBe(1);
   });
 

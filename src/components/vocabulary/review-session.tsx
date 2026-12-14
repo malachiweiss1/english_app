@@ -3,20 +3,19 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, CheckCircle2, PartyPopper, Volume2 } from "lucide-react";
+import { ArrowLeft, Check, CheckCircle2, PartyPopper, Volume2, X } from "lucide-react";
 import { toast } from "sonner";
-import { intervalParts, previewIntervalMs, scheduleReview, type CardRow, type ReviewRating } from "@/lib/srs/fsrs";
+import { scheduleReview, type CardRow, type ReviewRating } from "@/lib/srs/fsrs";
+import { buildChoices, type ChoiceWord } from "@/lib/srs/choices";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { queryKeys } from "@/lib/data/hooks";
 import { useT } from "@/lib/i18n/context";
 import { canSpeak, speak } from "@/lib/reader/speech";
-import { checkTypedAnswer } from "@/lib/text/similarity";
 import { parseWordFamily } from "@/lib/ai/schemas";
 import { quoted } from "@/lib/text/quote";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { WordFamily } from "./word-family";
 import { Badge, EmptyState, ErrorState, Progress, Skeleton } from "@/components/ui/misc";
 
@@ -81,39 +80,42 @@ export function ReviewSession() {
         const cards = (data as unknown as ReviewCard[]) ?? [];
         fresh = [...cards.filter((c) => c.direction === "en_he"), ...cards.filter((c) => c.direction === "he_en")].slice(0, newAllowed);
       }
-      return interleave((dueRes.data as unknown as ReviewCard[]) ?? [], fresh);
+      // Other saved words supply the wrong options of each multiple-choice question.
+      const { data: pool } = await supabase.from("vocabulary").select("id, lemma, translation_he").limit(500);
+      return { cards: interleave((dueRes.data as unknown as ReviewCard[]) ?? [], fresh), pool: (pool ?? []) as ChoiceWord[] };
     },
   });
 
   const [queue, setQueue] = useState<ReviewCard[] | null>(null);
-  const [revealed, setRevealed] = useState(false);
-  const [typed, setTyped] = useState("");
-  const [check, setCheck] = useState<null | "correct" | "close" | "wrong">(null);
+  const [chosen, setChosen] = useState<number | null>(null);
   const [done, setDone] = useState(0);
   const [xp, setXp] = useState(0);
   const [busy, setBusy] = useState(false);
-  const shownAt = useRef(Date.now());
+  const shownAt = useRef(0); // set when each card is shown (effect below)
 
   // Snapshot the session queue once it has loaded (render-phase update).
-  if (sessionQuery.data && queue === null) setQueue(sessionQuery.data);
+  if (sessionQuery.data && queue === null) setQueue(sessionQuery.data.cards);
 
   const card = queue?.[0];
-  const intervals = useMemo(() => (card ? previewIntervalMs(card) : null), [card]);
-  // When the typed answer was checked, highlight the matching rating as a hint.
-  const suggested = check === "correct" ? 3 : check === "close" ? 2 : check === "wrong" ? 1 : null;
-  const intervalLabel = (ms: number) => {
-    const { n, unit } = intervalParts(ms);
-    return t(`review.unit.${n === "1" && unit !== "y" ? `${unit}1` : unit}`, { n });
-  };
+  const pool = sessionQuery.data?.pool;
+  const choices = useMemo(
+    () => (card ? buildChoices(card.vocabulary, card.direction, pool ?? [], `${card.id}:${card.reps}`) : null),
+    [card, pool],
+  );
+  const revealed = chosen !== null;
+  const nextRef = useRef<HTMLButtonElement>(null);
+  // Keep the Continue button on screen (above the mobile tab bar) once an option is picked.
+  useEffect(() => {
+    if (revealed) nextRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [revealed]);
+  const answeredRight = chosen !== null && chosen === choices?.correct;
 
   // Reset the answer UI whenever a different card (or a requeued one) is shown.
   const cardKey = card ? `${card.id}:${card.reps}` : "";
   const [prevCardKey, setPrevCardKey] = useState(cardKey);
   if (prevCardKey !== cardKey) {
     setPrevCardKey(cardKey);
-    setRevealed(false);
-    setTyped("");
-    setCheck(null);
+    setChosen(null);
   }
   useEffect(() => {
     shownAt.current = Date.now();
@@ -165,32 +167,18 @@ export function ReviewSession() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement)?.tagName === "INPUT") {
-        if (e.key === "Enter" && !revealed) {
-          e.preventDefault();
-          reveal();
-        }
-        return;
-      }
-      if (!revealed && (e.key === " " || e.key === "Enter")) {
+      if (!choices) return;
+      if (!revealed && ["1", "2", "3", "4"].includes(e.key)) {
+        const index = Number(e.key) - 1;
+        if (index < choices.options.length) setChosen(index);
+      } else if (revealed && (e.key === "Enter" || e.key === " ")) {
         e.preventDefault();
-        reveal();
-      } else if (revealed && ["1", "2", "3", "4"].includes(e.key)) {
-        void rate(Number(e.key) as ReviewRating);
+        void rate(answeredRight ? 3 : 1);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
-
-  function reveal() {
-    if (!card) return;
-    if (typed.trim()) {
-      const expected = card.direction === "en_he" ? card.vocabulary.translation_he : `${card.vocabulary.lemma}, ${card.vocabulary.word}`;
-      setCheck(checkTypedAnswer(typed, expected));
-    }
-    setRevealed(true);
-  }
 
   const header = (
     <div className="mb-4 flex items-center gap-3">
@@ -277,47 +265,49 @@ export function ReviewSession() {
           )}
         </div>
 
-        {!revealed ? (
-          <div className="mt-4 space-y-2">
-            <Input
-              value={typed}
-              onChange={(e) => setTyped(e.target.value)}
-              placeholder={t("review.typeAnswer")}
-              dir={enFront ? "rtl" : "ltr"}
-              lang={enFront ? "he" : "en"}
-              autoComplete="off"
-              autoCapitalize="off"
-              spellCheck={false}
-              aria-label={t("review.typeAnswer")}
-            />
-            <Button size="lg" className="w-full" onClick={reveal} data-testid="show-answer">{typed.trim() ? t("review.check") : t("review.showAnswer")}</Button>
-          </div>
-        ) : (
-          <div className="mt-4 space-y-2">
-            {check && (
-              <p className={cn("text-center text-sm font-medium", check === "correct" ? "text-success" : check === "close" ? "text-warning" : "text-destructive")}>
-                {check === "correct" ? t("review.correct") : check === "close" ? t("review.close") : t("review.incorrect")}
-              </p>
-            )}
-            <p className="pt-1 text-center text-sm font-medium">{t("review.rateQuestion")}</p>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              {([1, 2, 3, 4] as const).map((rating) => (
-                <Button
-                  key={rating}
-                  variant={rating === 1 ? "destructive" : rating === 3 ? "default" : rating === 4 ? "success" : "secondary"}
-                  className={cn("h-auto flex-col gap-0.5 py-2.5", suggested === rating && "ring-2 ring-foreground ring-offset-2 ring-offset-card")}
-                  disabled={busy}
-                  onClick={() => void rate(rating)}
-                  data-testid={`rate-${rating}`}
+        <div className="mt-4 space-y-2">
+          <p className="text-center text-sm font-medium">{enFront ? t("review.chooseHe") : t("review.chooseEn")}</p>
+          <div className="grid gap-2" data-testid="choices">
+            {choices?.options.map((option, index) => {
+              const isCorrect = index === choices.correct;
+              const state = !revealed ? "idle" : isCorrect ? "right" : index === chosen ? "wrong" : "dim";
+              return (
+                <button
+                  key={`${index}:${option}`}
+                  type="button"
+                  disabled={revealed}
+                  onClick={() => setChosen(index)}
+                  data-testid="choice"
+                  data-correct={isCorrect ? "true" : undefined}
+                  dir={enFront ? "rtl" : "ltr"}
+                  lang={enFront ? "he" : "en"}
+                  className={cn(
+                    "flex min-h-12 w-full items-center gap-3 rounded-xl border-2 px-4 py-2.5 text-start text-base font-medium transition-colors",
+                    state === "idle" && "border-border bg-card hover:border-primary hover:bg-accent active:scale-[0.99]",
+                    state === "right" && "border-success bg-success/10 text-success",
+                    state === "wrong" && "border-destructive bg-destructive/10 text-destructive",
+                    state === "dim" && "border-border opacity-50",
+                    !enFront && "font-serif",
+                  )}
                 >
-                  <span className="text-base">{t(`review.${["again", "hard", "good", "easy"][rating - 1]}`)}</span>
-                  {intervals && <span className="text-xs font-normal opacity-85">{t("review.backIn", { t: intervalLabel(intervals[rating]) })}</span>}
-                </Button>
-              ))}
-            </div>
-            <p className="text-center text-xs text-muted-foreground">{t("review.rateHint")}</p>
+                  <span className="flex-1">{option}</span>
+                  {state === "right" && <Check className="size-5 shrink-0" />}
+                  {state === "wrong" && <X className="size-5 shrink-0" />}
+                </button>
+              );
+            })}
           </div>
-        )}
+          {revealed && (
+            <>
+              <p className={cn("pt-1 text-center text-sm font-medium", answeredRight ? "text-success" : "text-destructive")} data-testid="choice-result">
+                {answeredRight ? t("review.correct") : t("review.wrongChoice")}
+              </p>
+              <Button size="lg" className="w-full scroll-mb-24" disabled={busy} onClick={() => void rate(answeredRight ? 3 : 1)} data-testid="next-card" ref={nextRef}>
+                {t("common.continue")}
+              </Button>
+            </>
+          )}
+        </div>
       </Card>
     </div>
   );

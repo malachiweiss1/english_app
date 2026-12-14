@@ -32,9 +32,11 @@ test.describe("vocabulary, spaced repetition, XP and goals", () => {
     let reviewed = 0;
     while (reviewed < 4) {
       await expect(page.getByTestId("flashcard")).toBeVisible();
-      await page.getByTestId("show-answer").click();
+      await expect(page.getByTestId("choice")).toHaveCount(4);
+      await page.locator('[data-testid="choice"][data-correct="true"]').click();
       await expect(page.getByTestId("flashcard-answer")).toBeVisible();
-      await page.getByTestId("rate-3").click();
+      await expect(page.getByTestId("choice-result")).toHaveText("Correct!");
+      await page.getByTestId("next-card").click();
       reviewed++;
       // Cards rated Good on first sight come back within the learning steps; stop after 4 ratings.
       if (await page.getByText("Session complete").isVisible()) break;

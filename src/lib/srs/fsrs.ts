@@ -102,17 +102,6 @@ export function formatInterval(ms: number): string {
   return `${n}${unit}`;
 }
 
-/** Time until the card is due again for each rating, in milliseconds. */
-export function previewIntervalMs(row: CardRow, now: Date = new Date()): Record<ReviewRating, number> {
-  const preview = scheduler.repeat(rowToCard(row), now);
-  const ms = (due: Date) => due.getTime() - now.getTime();
-  return {
-    1: ms(preview[Rating.Again].card.due),
-    2: ms(preview[Rating.Hard].card.due),
-    3: ms(preview[Rating.Good].card.due),
-    4: ms(preview[Rating.Easy].card.due),
-  };
-}
 
 export function isCardMastered(row: Pick<CardRow, "state" | "stability" | "reps">): boolean {
   return row.state === State.Review && row.stability >= MASTERY_STABILITY_DAYS && row.reps >= MASTERY_MIN_REPS;
