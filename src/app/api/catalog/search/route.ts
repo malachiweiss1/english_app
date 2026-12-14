@@ -2,6 +2,9 @@ import { NextResponse } from "next/server";
 import { authedRoute, jsonError } from "@/lib/api/route";
 import { searchCatalog } from "@/lib/catalog/gutenberg";
 
+/** Slow public catalogues: allow more than the default function time. */
+export const maxDuration = 30;
+
 /** Search Project Gutenberg (English books with an EPUB edition). */
 export const GET = authedRoute(null, async (_ctx, _body, request) => {
   const url = new URL(request.url);

@@ -1,6 +1,9 @@
 import { authedRoute, jsonError } from "@/lib/api/route";
 import { downloadEpub } from "@/lib/catalog/gutenberg";
 
+/** Slow public catalogues: allow more than the default function time. */
+export const maxDuration = 30;
+
 /**
  * Fetches a Project Gutenberg EPUB for the signed-in user (gutenberg.org does not allow
  * browser downloads from other sites). The browser then adds it like an uploaded file.
