@@ -105,6 +105,8 @@ export function Reader({ bookId }: { bookId: string }) {
   const pendingPages = useRef(0);
   const press = useRef<{ x: number; y: number; timer: ReturnType<typeof setTimeout> } | null>(null);
   const suppressClick = useRef(false);
+  /** After a jump, keep the target on screen for a moment (iOS momentum or late layout can pull it away). */
+  const pin = useRef<{ location: ReaderLocation; until: number } | null>(null);
 
   winRef.current = win;
   loadedRef.current = loaded;
@@ -157,7 +159,10 @@ export function Reader({ bookId }: { bookId: string }) {
     }
     pendingRestore.current = { ...location, section: target };
     setViewSection(target);
-    setWin((w) => ({ first: target, last: target, jump: (w?.jump ?? 0) + 1 }));
+    // Already on the page: just scroll there instead of rebuilding the scroll around it.
+    setWin((w) => w && target >= w.first && target <= w.last
+      ? { ...w, jump: w.jump + 1 }
+      : { first: target, last: target, jump: (w?.jump ?? 0) + 1 });
   }, [doc, ensureSection]);
 
   /** Grows the window towards whichever edge of the loaded content the reader is near. */
@@ -208,6 +213,65 @@ export function Reader({ bookId }: { bookId: string }) {
     const el = blocks[lo] ?? sectionEl;
     scrollAnchor.current = { el, top: el.getBoundingClientRect().top };
     setViewSection(Number(sectionEl.dataset.section));
+  }, []);
+
+  /** The element a location points at: the marked word, its paragraph, or the section/page. */
+  const targetOf = useCallback((location: ReaderLocation) => {
+    const sectionEl = contentRef.current?.querySelector<HTMLElement>(`[data-section="${location.section}"]`);
+    if (!sectionEl) return null;
+    if (modeRef.current === "text") {
+      const word = location.char !== undefined ? sectionEl.querySelector<HTMLElement>(`[data-block="${location.block}"] [data-s="${location.char}"]`) : null;
+      if (word) return { el: word, kind: "word" as const };
+      const block = location.block > 0 ? sectionEl.querySelector<HTMLElement>(`[data-block="${location.block}"]`) : null;
+      if (block) return { el: block, kind: "block" as const };
+    }
+    return { el: sectionEl, kind: "section" as const };
+  }, []);
+
+  const scrollToLocation = useCallback((location: ReaderLocation): boolean => {
+    const target = targetOf(location);
+    if (!target) return false;
+    // Stop any momentum scroll first, or iOS Safari carries on from the old position after the jump.
+    const html = document.documentElement;
+    html.style.overflow = "hidden";
+    const { el, kind } = target;
+    const rect = el.getBoundingClientRect();
+    let y = rect.top + window.scrollY - HEADER_PX - 8;
+    if (kind === "word") y = rect.top + window.scrollY - window.innerHeight / 2 + rect.height / 2;
+    else if (kind === "section" && modeRef.current === "layout") y += Math.max(0, location.offset * el.offsetHeight - window.innerHeight / 3);
+    window.scrollTo(0, Math.max(0, y));
+    html.style.overflow = "";
+    return true;
+  }, [targetOf]);
+
+  /** True while a recent jump is being held on screen (and re-applies it if something moved it). */
+  const holdPin = useCallback((): boolean => {
+    const p = pin.current;
+    if (!p) return false;
+    if (Date.now() > p.until) {
+      pin.current = null;
+      return false;
+    }
+    const target = targetOf(p.location);
+    if (!target) return false;
+    const rect = target.el.getBoundingClientRect();
+    const visible = target.kind === "word"
+      ? rect.top >= HEADER_PX && rect.bottom <= window.innerHeight - 56
+      : rect.bottom > HEADER_PX && rect.top < window.innerHeight - 56;
+    if (!visible) scrollToLocation(p.location);
+    return true;
+  }, [targetOf, scrollToLocation]);
+
+  // Any input of the reader's own ends the hold immediately.
+  useEffect(() => {
+    const release = () => {
+      pin.current = null;
+    };
+    const events = ["touchstart", "wheel", "keydown"] as const;
+    for (const e of events) window.addEventListener(e, release, { passive: true });
+    return () => {
+      for (const e of events) window.removeEventListener(e, release);
+    };
   }, []);
 
   const keepScrollAnchor = useCallback(() => {
@@ -275,28 +339,16 @@ export function Reader({ bookId }: { bookId: string }) {
   useLayoutEffect(() => {
     if (!win) return;
     const restore = pendingRestore.current;
-    const sectionEl = restore ? contentRef.current?.querySelector<HTMLElement>(`[data-section="${restore.section}"]`) : null;
-    // Content not rendered yet (settings still loading): try again on the next render.
-    if (restore && !sectionEl) return;
-    if (restore && sectionEl) {
+    if (restore) {
+      // Content not rendered yet (settings still loading): try again on the next render.
+      if (!scrollToLocation(restore)) return;
       pendingRestore.current = null;
-      const markEl = modeRef.current === "text" && restore.char !== undefined
-        ? sectionEl?.querySelector(`[data-block="${restore.block}"] [data-s="${restore.char}"]`)
-        : null;
-      const blockEl = modeRef.current === "text" && restore.block > 0 ? sectionEl?.querySelector(`[data-block="${restore.block}"]`) : null;
-      if (markEl) {
-        markEl.scrollIntoView({ block: "center" });
-      } else if (blockEl) {
-        blockEl.scrollIntoView({ block: "start" });
-        window.scrollBy(0, -HEADER_PX - 8);
-      } else if (sectionEl) {
-        const top = sectionEl.getBoundingClientRect().top + window.scrollY;
-        const inPage = modeRef.current === "layout" ? restore.offset * sectionEl.offsetHeight - window.innerHeight / 3 : 0;
-        window.scrollTo(0, Math.max(0, top + Math.max(0, inPage) - HEADER_PX - 8));
-      }
+      pin.current = { location: restore, until: Date.now() + 1500 };
       updateScrollAnchor();
-    } else {
+    } else if (!holdPin()) {
       keepScrollAnchor();
+    } else {
+      updateScrollAnchor();
     }
     const frame = requestAnimationFrame(() => void checkEdges());
     return () => cancelAnimationFrame(frame);
@@ -308,18 +360,20 @@ export function Reader({ bookId }: { bookId: string }) {
     const root = contentRef.current;
     if (!root || !doc) return;
     const observer = new ResizeObserver(() => {
-      keepScrollAnchor();
+      if (holdPin()) updateScrollAnchor();
+      else keepScrollAnchor();
       void checkEdges();
     });
     observer.observe(root);
     return () => observer.disconnect();
-  }, [doc, keepScrollAnchor, checkEdges]);
+  }, [doc, keepScrollAnchor, checkEdges, holdPin, updateScrollAnchor]);
 
   useEffect(() => {
     if (!doc) return;
     let frame = 0;
     const onScroll = () => {
       cancelPress();
+      holdPin();
       updateScrollAnchor();
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => void checkEdges());
@@ -329,7 +383,7 @@ export function Reader({ bookId }: { bookId: string }) {
       window.removeEventListener("scroll", onScroll);
       cancelAnimationFrame(frame);
     };
-  }, [doc, checkEdges, updateScrollAnchor]);
+  }, [doc, checkEdges, updateScrollAnchor, holdPin]);
 
   // ---------------------------------------------------------------- position persistence
   const pageOf = useCallback((location: ReaderLocation, p: number): number => {

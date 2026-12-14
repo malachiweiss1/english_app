@@ -100,6 +100,15 @@ test.describe("library, reader & contextual translation", () => {
     await expect(marked).toHaveText(text);
     await expect(marked).toBeInViewport();
 
+    // "Go to my mark" brings the yellow word back from far away in the book, and it stays there.
+    await scrollToSection(page, 2);
+    await page.getByTestId("reader-text").locator('[data-section="2"]').scrollIntoViewIfNeeded();
+    await expect(marked).not.toBeInViewport();
+    await page.getByRole("button", { name: "Go to my mark" }).click();
+    await expect(marked).toBeInViewport();
+    await page.waitForTimeout(2000);
+    await expect(marked).toBeInViewport();
+
     const other = await browser.newContext();
     const page2 = await other.newPage();
     await login(page2, user.email);
