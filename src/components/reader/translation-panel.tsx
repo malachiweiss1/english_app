@@ -9,6 +9,7 @@ import { apiFetch, ApiError, queryKeys } from "@/lib/data/hooks";
 import { useT } from "@/lib/i18n/context";
 import { canSpeak, speak } from "@/lib/reader/speech";
 import { saveWord } from "@/lib/vocabulary/save";
+import { textDir } from "@/lib/text/direction";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Badge, Skeleton } from "@/components/ui/misc";
@@ -171,7 +172,7 @@ export function TranslationPanel({
                 {r.example_he && <p dir="rtl" lang="he" className="mt-1 text-muted-foreground">{r.example_he}</p>}
               </div>
             )}
-            {r.note && <p dir="ltr" className="text-xs text-muted-foreground"><span className="font-medium">{t("translate.note")}: </span>{r.note}</p>}
+            {r.note && <p dir={textDir(r.note)} className="text-xs text-muted-foreground"><span className="font-medium">{t("translate.note")}: </span>{r.note}</p>}
 
             {!isSentence && (
               <div className="pt-1">

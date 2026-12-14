@@ -133,7 +133,7 @@ Run in this repository's development environment (local Supabase, a fake Gemini 
 |---|---|
 | ESLint | clean |
 | TypeScript (`tsc --noEmit`) | clean |
-| Unit tests (Vitest): text tokenisation, sentence extraction, lemmas, vocabulary matching, FSRS, AI client (retries, quota and rate-limit handling, schema validation, caching, budget), gamification, i18n parity, TXT, PDF and EPUB parsing, progress mapping, long-press mark progress, active time, positions | 72 / 72 passed |
+| Unit tests (Vitest): text tokenisation, sentence extraction, lemmas, vocabulary matching, FSRS, AI client (retries, quota and rate-limit handling, schema validation, caching, budget), gamification, i18n parity, TXT, PDF and EPUB parsing, progress mapping, long-press mark progress, active time, positions, text direction | 74 / 74 passed |
 | Database tests (Vitest + local Postgres): RLS isolation, protected columns, storage policies, XP idempotency and caps, daily goals, streaks, review replay protection, heartbeat clamping, achievements, completion XP | 22 / 22 passed |
 | Production build (`next build`) | succeeded |
 | End-to-end tests (Playwright, desktop + iPhone viewport) | 28 / 28 passed — details in [docs/TEST_RESULTS.md](docs/TEST_RESULTS.md) |

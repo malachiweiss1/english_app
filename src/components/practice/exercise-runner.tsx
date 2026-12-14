@@ -8,6 +8,7 @@ import type { ExercisePrompt, ExerciseType } from "@/lib/ai/schemas";
 import { apiFetch, queryKeys, useBooks } from "@/lib/data/hooks";
 import { getReadPassage } from "@/lib/books/passage";
 import { useT } from "@/lib/i18n/context";
+import { textDir } from "@/lib/text/direction";
 import { cn } from "@/lib/utils";
 import { PageHeader } from "@/components/app/nav";
 import { Button } from "@/components/ui/button";
@@ -384,7 +385,7 @@ function FeedbackView({ prompt, result, answer, awardsXp }: { prompt: ExercisePr
               <li key={i} className="rounded-lg bg-muted/60 p-2 text-sm">
                 <Badge variant="outline" className="mb-1">{t(`mistakes.${m.category}`)}</Badge>
                 {m.wrong && <p><s className="text-destructive">{m.wrong}</s> → <strong className="text-success">{m.correct}</strong></p>}
-                <p className="text-muted-foreground">{m.description}</p>
+                <p dir={textDir(m.description)} className="text-muted-foreground">{m.description}</p>
               </li>
             ))}
           </ul>
@@ -394,14 +395,14 @@ function FeedbackView({ prompt, result, answer, awardsXp }: { prompt: ExercisePr
       {fb.strengths && fb.strengths.length > 0 && (
         <div>
           <p className="mb-1 text-sm font-semibold">{t("practice.strengths")}</p>
-          <ul className="list-inside list-disc text-sm">{fb.strengths.map((s) => <li key={s}>{s}</li>)}</ul>
+          <ul className="list-inside list-disc text-sm">{fb.strengths.map((s) => <li key={s} dir={textDir(s)}>{s}</li>)}</ul>
         </div>
       )}
 
       {fb.explanation && (
         <div>
           <p className="mb-1 text-sm font-semibold">{t("practice.explanation")}</p>
-          <p className="text-sm">{fb.explanation}</p>
+          <p dir={textDir(fb.explanation)} className="text-sm">{fb.explanation}</p>
           {fb.explanation_he && <p dir="rtl" lang="he" className="mt-1 text-sm text-muted-foreground">{fb.explanation_he}</p>}
         </div>
       )}
@@ -409,7 +410,7 @@ function FeedbackView({ prompt, result, answer, awardsXp }: { prompt: ExercisePr
       {fb.alternatives && fb.alternatives.length > 0 && (
         <div>
           <p className="mb-1 text-sm font-semibold">{t("practice.alternatives")}</p>
-          <ul className="space-y-1 text-sm">{fb.alternatives.map((a) => <li key={a}>• {a}</li>)}</ul>
+          <ul className="space-y-1 text-sm">{fb.alternatives.map((a) => <li key={a} dir={textDir(a)}>• {a}</li>)}</ul>
         </div>
       )}
 

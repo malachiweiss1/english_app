@@ -8,6 +8,7 @@ import { apiFetch, queryKeys, useBooks, useSettings } from "@/lib/data/hooks";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { getReadPassage } from "@/lib/books/passage";
 import { useT } from "@/lib/i18n/context";
+import { textDir } from "@/lib/text/direction";
 import { cn } from "@/lib/utils";
 import { PageHeader } from "@/components/app/nav";
 import { Button } from "@/components/ui/button";
@@ -170,7 +171,7 @@ export function ChatView() {
                 {m.corrections.map((c, i) => (
                   <div key={i}>
                     <p><s className="text-destructive">{c.original}</s> → <strong>{c.corrected}</strong> <Badge variant="outline">{t(`mistakes.${c.category}`)}</Badge></p>
-                    <p className="text-muted-foreground">{c.explanation}</p>
+                    <p dir={textDir(c.explanation)} className="text-muted-foreground">{c.explanation}</p>
                   </div>
                 ))}
               </div>

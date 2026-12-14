@@ -6,7 +6,7 @@ Run on 2026-12-13 in the development container against the local Supabase stack 
 |---|---|---|
 | Lint | `npm run lint` | clean |
 | Types | `npm run typecheck` | clean |
-| Unit tests | `npm test` | 72 / 72 passed |
+| Unit tests | `npm test` | 74 / 74 passed |
 | Database tests | `npm run test:db` | 22 / 22 passed |
 | Production build | `npm run build` | succeeded (20 routes) |
 | End-to-end | `npm run test:e2e` | 28 / 28 passed (24 desktop Chromium, 4 iPhone 13 viewport) |
