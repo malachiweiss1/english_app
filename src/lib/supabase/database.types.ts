@@ -467,6 +467,9 @@ isOneToOne: false
 "level_for_xp":
 { Args: { "p_xp": number }; Returns: number
                            },
+"rate_exercise_difficulty":
+{ Args: { "p_exercise_id": string,"p_rating": string }; Returns: number
+                           },
 "reading_heartbeat":
 { Args: { "p_active_seconds": number,"p_book_id": string,"p_pages": number,"p_progress": number,"p_session_id": string }; Returns: Json
                            },

@@ -92,7 +92,7 @@ export const en = {
     chooseBook: "Book", noBook: "Add and read a book first.", needsReading: "Read at least a few pages of this book first.",
     words: "{n} words", wordRange: "{min}–{max} words", hint: "Hint", target: "Target word", reference: "Reference answer",
     correctAnswer: "Correct answer", criteria: { meaning: "Meaning", grammar: "Grammar", vocabulary: "Vocabulary", naturalness: "Naturalness", spelling: "Spelling" },
-    level: "Difficulty {n}/5", retry: "Retry of an earlier exercise", xpOnce: "XP is awarded once per exercise.",
+    level: "Difficulty {n}/5", tooEasy: "Too easy", tooHard: "Too hard", levelUp: "Difficulty raised to {n}/5 — the next exercises will be harder.", levelDown: "Difficulty lowered to {n}/5.", levelMax: "Already at the hardest level (5/5).", levelMin: "Already at the easiest level (1/5).", retry: "Retry of an earlier exercise", xpOnce: "XP is awarded once per exercise.",
   },
   chat: {
     title: "Conversation", placeholder: "Write in English…", send: "Send", corrections: "Show corrections",
@@ -231,7 +231,7 @@ export const he: Messages = {
     chooseBook: "ספר", noBook: "הוסף וקרא ספר קודם.", needsReading: "קרא קודם לפחות כמה עמודים מהספר.",
     words: "{n} מילים", wordRange: "{min}–{max} מילים", hint: "רמז", target: "מילת יעד", reference: "תשובה לדוגמה",
     correctAnswer: "התשובה הנכונה", criteria: { meaning: "משמעות", grammar: "דקדוק", vocabulary: "אוצר מילים", naturalness: "טבעיות", spelling: "איות" },
-    level: "קושי {n}/5", retry: "חזרה על תרגיל קודם", xpOnce: "XP ניתן פעם אחת לכל תרגיל.",
+    level: "קושי {n}/5", tooEasy: "קל מדי", tooHard: "קשה מדי", levelUp: "רמת הקושי עלתה ל-{n}/5 — התרגילים הבאים יהיו קשים יותר.", levelDown: "רמת הקושי ירדה ל-{n}/5.", levelMax: "זו כבר הרמה הקשה ביותר (5/5).", levelMin: "זו כבר הרמה הקלה ביותר (1/5).", retry: "חזרה על תרגיל קודם", xpOnce: "XP ניתן פעם אחת לכל תרגיל.",
   },
   chat: {
     title: "שיחה", placeholder: "כתוב באנגלית…", send: "שלח", corrections: "הצג תיקונים",

@@ -98,21 +98,32 @@ export async function findReusableExercise(
     if (!options.bookId) return null;
     query = query.eq("source_book_id", options.bookId).lte("source_progress", (options.passageProgress ?? 0) + 0.0001);
   }
-  const { data, error } = await query;
+  const [{ data, error }, skill] = await Promise.all([
+    query,
+    supabase.from("skill_levels").select("level").eq("skill", type).maybeSingle(),
+  ]);
   if (error) throw error;
+  const level = levelOf(skill.data?.level);
   const rows = (data ?? []).filter((r) => !excludeIds.includes(r.id));
 
-  const fresh = rows.find((r) => r.exercise_attempts.length === 0);
+  // Unanswered exercises are reused only at the learner's current level (e.g. after "Too easy").
+  const fresh = rows.find((r) => r.exercise_attempts.length === 0 && r.difficulty === level);
   if (fresh) return toClient(fresh, false);
 
   const twoDaysAgo = Date.now() - 2 * 86400_000;
   const retry = rows.find((r) => {
     const attempts = r.exercise_attempts;
+    if (attempts.length === 0) return false; // never answered: not a retry
     const best = Math.max(...attempts.map((a) => a.score));
     const last = Math.max(...attempts.map((a) => new Date(a.created_at).getTime()));
-    return best < 60 && last < twoDaysAgo && attempts.length < 3;
+    return best < 60 && last < twoDaysAgo && attempts.length < 3 && r.difficulty <= level;
   });
   return retry ? toClient(retry, true) : null;
+}
+
+/** The whole-step difficulty (1-5) used for generation and reuse. */
+export function levelOf(value: unknown): number {
+  return Math.min(5, Math.max(1, Math.round(Number(value ?? 2))));
 }
 
 interface LearnerContext {
@@ -148,7 +159,7 @@ async function loadLearnerContext(supabase: TypedSupabaseClient, type: ExerciseT
   for (const m of mistakes.data ?? []) counts.set(m.category, (counts.get(m.category) ?? 0) + 1);
   const weaknesses = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([c]) => c);
 
-  const level = Math.min(5, Math.max(1, Math.round(Number(skill.data?.level ?? 2))));
+  const level = levelOf(skill.data?.level);
   const sentences = [...new Set((occurrences.data ?? []).map((o) => o.sentence))].slice(0, 8);
   return { level, words, weaknesses, sentences };
 }

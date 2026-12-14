@@ -77,6 +77,24 @@ test.describe("AI exercises, evaluation and adaptive tracking", () => {
     await expect(page.getByTestId("feedback").getByText("Meaning", { exact: true })).toBeVisible();
   });
 
+  test("\"Too easy\" raises the difficulty and serves a harder exercise", async ({ authed: page, user }) => {
+    await page.goto("/practice/fill_blank");
+    const ex = page.getByTestId("exercise");
+    await expect(ex.getByText("Difficulty 2/5")).toBeVisible();
+    await page.getByTestId("too-easy").click();
+    await expect(page.getByText("Difficulty raised to 3/5")).toBeVisible();
+    // The pool generated at level 2 is not reused: the next exercise is at level 3.
+    await expect(ex.getByText("Difficulty 3/5")).toBeVisible();
+    const level = await db().query("select level::float from public.skill_levels where user_id = $1 and skill = 'fill_blank'", [user.id]);
+    expect(level.rows[0].level).toBe(3);
+    const gen = await db().query("select distinct difficulty from public.exercises where user_id = $1 and type = 'fill_blank' order by 1", [user.id]);
+    expect(gen.rows.map((r) => r.difficulty)).toEqual([2, 3]);
+
+    await page.getByTestId("too-hard").click();
+    await expect(page.getByText("Difficulty lowered to 2/5.")).toBeVisible();
+    await expect(ex.getByText("Difficulty 2/5")).toBeVisible();
+  });
+
   test("reading comprehension needs reading progress and only uses text already read", async ({ authed: page, user }) => {
     await page.goto("/practice/reading_comprehension");
     await expect(page.getByText("Add and read a book first.")).toBeVisible();

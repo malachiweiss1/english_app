@@ -20,7 +20,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design. Known limitatio
 | **Vocabulary** | Word, lemma, Hebrew, definition, word forms, source sentence and book, examples, occurrences, review history, mastery and next review. Statuses: New, Learning, Reviewing, Mastered. A word is only mastered after both card directions are mature (several successful reviews over weeks). You can search, filter, edit and delete entries. |
 | **Flashcards** | FSRS scheduling in both directions (English→Hebrew and Hebrew→English), an optional typed answer with spelling tolerance, and keyboard shortcuts (Space, 1–4). |
 | **Practice** | Hebrew→English translation (judged on meaning, grammar, vocabulary, naturalness and spelling; any valid answer is accepted). Also: fill-in-the-blank, grammar correction, sentence building with your words, reading comprehension (only from text you have already read, so no spoilers), free writing with structured feedback, and a conversation about your book with optional corrections. |
-| **Adaptive learning** | Mistakes are categorised: tenses, prepositions, articles, word order, spelling, vocabulary, sentence structure and more. Exercise generation targets weak categories and words with many lapses. Difficulty follows an estimated level, which is an internal estimate and **not** an official CEFR assessment. |
+| **Adaptive learning** | Mistakes are categorised: tenses, prepositions, articles, word order, spelling, vocabulary, sentence structure and more. Exercise generation targets weak categories and words with many lapses. Difficulty follows an estimated level per exercise type, adjusted by your scores and by the **Too easy / Too hard** buttons on every exercise (one whole step each, 1–5). The level is an internal estimate and **not** an official CEFR assessment. |
 | **Gamification** | XP for real activity only: idempotent events with daily caps per source. Also levels, configurable daily challenges, streaks, 20 achievements, weekly goals and personal records. Days follow your time zone (Asia/Jerusalem by default). |
 | **Progress** | Weekly and monthly views: reading time, XP history, vocabulary growth, retention, exercise accuracy, common and recent mistakes, skill levels, records, books completed, and all achievements (locked and unlocked). |
 
@@ -134,9 +134,9 @@ Run in this repository's development environment (local Supabase, a fake Gemini 
 | ESLint | clean |
 | TypeScript (`tsc --noEmit`) | clean |
 | Unit tests (Vitest): text tokenisation, sentence extraction, lemmas, vocabulary matching, FSRS, AI client (retries, quota and rate-limit handling, schema validation, caching, budget), gamification, i18n parity, TXT, PDF and EPUB parsing, progress mapping, long-press mark progress, active time, positions, text direction, quoting, word-family parsing | 76 / 76 passed |
-| Database tests (Vitest + local Postgres): RLS isolation, protected columns, storage policies, XP idempotency and caps, daily goals, streaks, review replay protection, heartbeat clamping, achievements, completion XP | 22 / 22 passed |
+| Database tests (Vitest + local Postgres): RLS isolation, protected columns, storage policies, XP idempotency and caps, daily goals, streaks, review replay protection, heartbeat clamping, achievements, completion XP, difficulty feedback | 23 / 23 passed |
 | Production build (`next build`) | succeeded |
-| End-to-end tests (Playwright, desktop + iPhone viewport) | 28 / 28 passed — details in [docs/TEST_RESULTS.md](docs/TEST_RESULTS.md) |
+| End-to-end tests (Playwright, desktop + iPhone viewport) | 29 / 29 passed — details in [docs/TEST_RESULTS.md](docs/TEST_RESULTS.md) |
 
 ---
 

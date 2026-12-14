@@ -272,6 +272,24 @@ describe("exercises and XP integrity", () => {
     expect(down).toBeLessThan(up);
     await deleteUser(user);
   });
+
+  it("\"too easy\" / \"too hard\" move the level one whole step, within 1-5, only for the owner", async () => {
+    const user = await createUser();
+    const ex = await exercise(user);
+    const rate = (who: string, rating: string) => asUser(who, async (c) =>
+      (await c.query("select public.rate_exercise_difficulty($1, $2) as level", [ex, rating])).rows[0].level as number);
+    expect(await rate(user, "easy")).toBe(3);
+    expect(await rate(user, "easy")).toBe(4);
+    expect(await rate(user, "easy")).toBe(5);
+    expect(await rate(user, "easy")).toBe(5);
+    expect(await rate(user, "hard")).toBe(1); // min(level 5, exercise difficulty 2) - 1
+    expect(await rate(user, "hard")).toBe(1);
+    await expect(rate(user, "boring")).rejects.toThrow(/invalid rating/);
+    await expect(rate(bob, "easy")).rejects.toThrow(/exercise not found/);
+    const level = (await pool.query("select level::float from public.skill_levels where user_id = $1 and skill = 'translation'", [user])).rows[0].level;
+    expect(level).toBe(1);
+    await deleteUser(user);
+  });
 });
 
 describe("dashboard and statistics", () => {

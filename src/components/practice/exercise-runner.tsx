@@ -3,7 +3,8 @@
 import * as React from "react";
 import Link from "next/link";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, CheckCircle2, Lightbulb, RotateCcw, XCircle } from "lucide-react";
+import { ArrowLeft, CheckCircle2, ChevronsDown, ChevronsUp, Lightbulb, RotateCcw, XCircle } from "lucide-react";
+import { toast } from "sonner";
 import type { ExercisePrompt, ExerciseType } from "@/lib/ai/schemas";
 import { apiFetch, queryKeys, useBooks } from "@/lib/data/hooks";
 import { getReadPassage } from "@/lib/books/passage";
@@ -109,6 +110,20 @@ export function ExerciseRunner({ type }: { type: ExerciseType }) {
     },
   });
 
+  // "Too easy" / "Too hard": move the level for this exercise type and go straight to a new exercise.
+  const rate = useMutation({
+    mutationFn: (rating: "easy" | "hard") =>
+      apiFetch<{ level: number }>("/api/exercises/difficulty", { exerciseId: exercise!.id, rating }),
+    onSuccess: ({ level }, rating) => {
+      const before = exercise?.difficulty ?? level;
+      if (rating === "easy") toast.success(level > before ? t("practice.levelUp", { n: level }) : t("practice.levelMax"));
+      else toast.success(level < before ? t("practice.levelDown", { n: level }) : t("practice.levelMin"));
+      queryClient.invalidateQueries({ queryKey: ["stats"] });
+      next.mutate();
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
   // Load the first exercise once the book list is known (comprehension needs a book).
   const started = React.useRef(false);
   React.useEffect(() => {
@@ -179,6 +194,14 @@ export function ExerciseRunner({ type }: { type: ExerciseType }) {
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <Badge variant="secondary">{t("practice.level", { n: exercise.difficulty })}</Badge>
             {exercise.reused && <Badge variant="outline">{t("practice.retry")}</Badge>}
+            <div className="ms-auto flex gap-1">
+              <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => rate.mutate("hard")} disabled={rate.isPending} data-testid="too-hard">
+                <ChevronsDown /> {t("practice.tooHard")}
+              </Button>
+              <Button variant="outline" size="sm" className="h-7 px-2 text-xs" onClick={() => rate.mutate("easy")} disabled={rate.isPending} data-testid="too-easy">
+                <ChevronsUp /> {t("practice.tooEasy")}
+              </Button>
+            </div>
           </div>
 
           <PromptView prompt={prompt} showHint={showHint} />
