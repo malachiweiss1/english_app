@@ -120,16 +120,16 @@ export const batchSchemas = {
 
 export const mistakeSchema = z.object({
   category: z.enum(MISTAKE_CATEGORIES),
-  description: z.string().max(300),
-  wrong: z.string().max(200),
-  correct: z.string().max(200),
+  description: z.string().max(300).describe("Short explanation IN HEBREW of the rule (quote English words as they are)"),
+  wrong: z.string().max(200).describe("The exact wrong words, copied from the learner's answer"),
+  correct: z.string().max(200).describe("The fixed words; must appear exactly in `corrected`"),
 });
 export type Mistake = z.infer<typeof mistakeSchema>;
 
 export const evaluationSchema = z.object({
   score: z.number().int().min(0).max(100),
   is_correct: z.boolean().describe("True if the answer is acceptable (meaning preserved, no serious errors)"),
-  corrected: z.string().max(1500).describe("The learner's answer minimally corrected"),
+  corrected: z.string().max(1500).describe("The learner's answer with EVERY listed correction applied and nothing else changed; keeps the full meaning of the task"),
   alternatives: z.array(z.string().max(400)).max(3).describe("Other natural ways to say it"),
   explanation: z.string().max(800).describe("Short, encouraging explanation in simple English"),
   explanation_he: z.string().max(600).describe("The same explanation briefly in Hebrew"),

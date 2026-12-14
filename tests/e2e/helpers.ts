@@ -20,13 +20,23 @@ export function word(page: Page, text: string, nth = 0) {
 
 /** Long-press (mouse held still) — marks "I read up to here" in the reader. */
 export async function longPress(page: Page, target: Locator) {
-  await target.scrollIntoViewIfNeeded();
-  await page.waitForTimeout(400); // let section loading / scroll anchoring settle
-  const box = (await target.boundingBox())!;
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await page.mouse.down();
-  await page.waitForTimeout(800);
-  await page.mouse.up();
+  const isWord = await target.evaluate((el) => el.classList.contains("w"));
+  for (let attempt = 0; attempt < 3; attempt++) {
+    // Centre it: "in view" is not enough when the word sits behind the fixed header or footer.
+    await target.evaluate((el) => el.scrollIntoView({ block: "center" }));
+    // Wait until scrolling (smooth wheel scrolling, section loading) has settled: a scroll cancels a long press.
+    await expect.poll(async () => {
+      const a = await page.evaluate(() => window.scrollY);
+      await page.waitForTimeout(250);
+      return a === (await page.evaluate(() => window.scrollY));
+    }).toBe(true);
+    const box = (await target.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(800);
+    await page.mouse.up();
+    if (!isWord || (await target.evaluate((el) => el.classList.contains("marked")))) return;
+  }
 }
 
 /** Scrolls down the continuous reader until the given section is mounted. */

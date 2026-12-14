@@ -5,7 +5,7 @@ import { generateStructured, getAiStatus, type UsageEntry, type UsageStore } fro
 import { AiError } from "@/lib/ai/errors";
 import type { AiConfig } from "@/lib/ai/config";
 import { translationCacheKey, validateTranslateInput } from "@/lib/ai/translate";
-import { sameAnswer, wordCount } from "@/lib/ai/exercises";
+import { inconsistentCorrections, sameAnswer, wordCount } from "@/lib/ai/exercises";
 
 const config: AiConfig = {
   apiKey: "test-key", model: "gemini-test", baseUrl: "https://example.test/v1beta",
@@ -185,5 +185,25 @@ describe("helpers", () => {
     expect(sameAnswer("  “Hello”  ", '"hello"')).toBe(true);
     expect(sameAnswer("She was here", "She is here")).toBe(false);
     expect(wordCount(" one two  three ")).toBe(3);
+  });
+});
+
+describe("inconsistentCorrections", () => {
+  const mistake = (correct: string) => ({ category: "article" as const, description: "", wrong: "", correct });
+  it("flags a corrected sentence that drops a listed correction", () => {
+    expect(inconsistentCorrections({
+      corrected: "We will travel to Europe in the summer",
+      mistakes: [mistake("travel to Europe"), mistake("next summer")],
+    })).toEqual(["next summer"]);
+  });
+  it("accepts consistent corrections regardless of case and punctuation", () => {
+    expect(inconsistentCorrections({
+      corrected: "We will travel to Europe next summer.",
+      mistakes: [mistake("Travel to Europe"), mistake("next summer")],
+    })).toEqual([]);
+    expect(inconsistentCorrections({ corrected: "", mistakes: [mistake("x")] })).toEqual([]);
+  });
+  it("matches whole words only", () => {
+    expect(inconsistentCorrections({ corrected: "I went home", mistakes: [mistake("wen")] })).toEqual(["wen"]);
   });
 });

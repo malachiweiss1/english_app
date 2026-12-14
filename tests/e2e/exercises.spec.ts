@@ -1,4 +1,4 @@
-import { test, expect, db } from "./fixtures";
+import { test, expect, aiCalls, db } from "./fixtures";
 import { makeTxtBook } from "./books";
 import { longPress, openBook, uploadFile } from "./helpers";
 
@@ -44,6 +44,20 @@ test.describe("AI exercises, evaluation and adaptive tracking", () => {
     // Translation goal counts the exercises.
     const act = await db().query("select translations from public.daily_activity where user_id = $1", [user.id]);
     expect(act.rows[0].translations).toBe(2);
+  });
+
+  test("a self-contradicting \"corrected\" answer is re-checked before it is shown", async ({ authed: page }) => {
+    await page.goto("/practice/translation");
+    await expect(page.getByTestId("exercise")).toBeVisible();
+    const before = await aiCalls();
+    await page.getByLabel("Your answer").fill("We will travel europe in the next summer");
+    await page.getByRole("button", { name: "Submit" }).click();
+    const fb = page.getByTestId("feedback");
+    // The first evaluation dropped "next"; the retry keeps the full meaning.
+    await expect(fb.getByText("We will travel around Europe next summer.")).toBeVisible();
+    await expect(fb.getByText("We will travel to Europe in the summer.")).toHaveCount(0);
+    await expect(fb.getByText("לא משתמשים ב-the לפני next summer.")).toBeVisible();
+    expect(await aiCalls()).toBe(before + 2);
   });
 
   test("fill-in-the-blank is evaluated locally; grammar correction accepts the fix", async ({ authed: page }) => {

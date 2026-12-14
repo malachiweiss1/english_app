@@ -75,13 +75,24 @@ function batch(userText) {
   return { items };
 }
 
-function evaluation(userText) {
+function evaluation(userText, isRetry) {
   const answer = /Learner's (?:translation|correction|sentence|text)[^"]*"""([\s\S]*?)"""/.exec(userText)?.[1] ?? "";
+  // Reproduces a real model slip: "corrected" drops "next" that its own mistake list requires.
+  if (/in the next summer/i.test(answer)) {
+    return {
+      score: 85, is_correct: true,
+      corrected: isRetry ? "We will travel around Europe next summer." : "We will travel to Europe in the summer.",
+      alternatives: [], explanation: "Almost there.", explanation_he: "כמעט.",
+      criteria: { meaning: 100, grammar: 80, vocabulary: 90, naturalness: 85, spelling: 100 },
+      mistakes: [{ category: "article", description: "לא משתמשים ב-the לפני next summer.", wrong: "in the next summer", correct: "next summer" }],
+      strengths: [],
+    };
+  }
   const bad = /\bgo to school yesterday\b|\bwrong\b/i.test(answer);
   return {
     score: bad ? 40 : 88,
     is_correct: !bad,
-    corrected: bad ? answer.replace(/go to school/i, "went to school") : answer,
+    corrected: bad ? `${answer.replace(/go to school/i, "went to school")} (went)` : answer,
     alternatives: ["An alternative natural phrasing."],
     explanation: bad ? "The verb tense is wrong." : "Good answer with a small improvement possible.",
     explanation_he: bad ? "זמן הפועל שגוי." : "תשובה טובה.",
@@ -138,7 +149,10 @@ const server = createServer(async (req, res) => {
   let payload;
   if (/contextual dictionary/.test(system)) payload = translation(lastUser);
   else if (/You create English exercises/.test(system)) payload = batch(lastUser);
-  else if (/evaluating answers/.test(system)) payload = evaluation(lastUser);
+  else if (/evaluating answers/.test(system)) {
+    const firstUser = (request.contents ?? []).find((c) => c.role === "user")?.parts?.[0]?.text ?? "";
+    payload = evaluation(firstUser, (request.contents ?? []).some((c) => c.role === "model"));
+  }
   else if (/get back into it/.test(system)) payload = {
     // Echo the end of the passage so tests can check nothing after the mark was sent.
     summary_he: `סיכום של מה שקראת. סוף הקטע: ${(/"""([\s\S]*)"""/.exec(lastUser)?.[1] ?? "").trim().slice(-40)}`,

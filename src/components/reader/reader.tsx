@@ -109,6 +109,8 @@ export function Reader({ bookId }: { bookId: string }) {
   const pendingPages = useRef(0);
   const press = useRef<{ x: number; y: number; timer: ReturnType<typeof setTimeout> } | null>(null);
   const suppressClick = useRef(false);
+  /** Time of the reader's own scroll adjustments, which must not cancel a long press. */
+  const selfScrollAt = useRef(0);
   /** After a jump, keep the target on screen for a moment (iOS momentum or late layout can pull it away). */
   const pin = useRef<{ location: ReaderLocation; until: number } | null>(null);
 
@@ -243,6 +245,7 @@ export function Reader({ bookId }: { bookId: string }) {
     let y = rect.top + window.scrollY - HEADER_PX - 8;
     if (kind === "word") y = rect.top + window.scrollY - window.innerHeight / 2 + rect.height / 2;
     else if (kind === "section" && modeRef.current === "layout") y += Math.max(0, location.offset * el.offsetHeight - window.innerHeight / 3);
+    selfScrollAt.current = performance.now();
     window.scrollTo(0, Math.max(0, y));
     html.style.overflow = "";
     return true;
@@ -282,7 +285,10 @@ export function Reader({ bookId }: { bookId: string }) {
     const a = scrollAnchor.current;
     if (!a || !a.el.isConnected) return;
     const delta = a.el.getBoundingClientRect().top - a.top;
-    if (Math.abs(delta) > 0.5) window.scrollBy(0, delta);
+    if (Math.abs(delta) > 0.5) {
+      selfScrollAt.current = performance.now();
+      window.scrollBy(0, delta);
+    }
   }, []);
 
   // The reader restores its own position (the mark); the browser's scroll restoration would fight it.
@@ -377,7 +383,8 @@ export function Reader({ bookId }: { bookId: string }) {
     if (!doc) return;
     let frame = 0;
     const onScroll = () => {
-      cancelPress();
+      // Only the reader's own scrolling cancels a long press, not content loading above.
+      if (performance.now() - selfScrollAt.current > 150) cancelPress();
       holdPin();
       updateScrollAnchor();
       cancelAnimationFrame(frame);

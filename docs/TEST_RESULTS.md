@@ -9,7 +9,7 @@ Run on 2026-12-13 in the development container against the local Supabase stack 
 | Unit tests | `npm test` | 76 / 76 passed |
 | Database tests | `npm run test:db` | 23 / 23 passed |
 | Production build | `npm run build` | succeeded (20 routes) |
-| End-to-end | `npm run test:e2e` | 30 / 30 passed (26 desktop Chromium, 4 iPhone 13 viewport) |
+| End-to-end | `npm run test:e2e` | 31 / 31 passed (27 desktop Chromium, 4 iPhone 13 viewport) |
 
 ## End-to-end coverage
 
