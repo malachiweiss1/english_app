@@ -5,10 +5,11 @@ import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTheme } from "next-themes";
 import {
-  ArrowLeft, Bookmark, BookmarkPlus, CheckCheck, FileImage, FileText, Flag, Languages, List, Minus, Plus, Settings2, TextSelect, Trash2,
+  ArrowLeft, Bookmark, BookmarkPlus, CheckCheck, History, FileImage, FileText, Flag, Languages, List, Minus, Plus, Settings2, TextSelect, Trash2, X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { getBookFile, openBookDocument } from "@/lib/books";
+import { collectReadText } from "@/lib/books/passage";
 import { CHARS_PER_PAGE, fractionInSection, locateProgress, progressFor, type BookDocument, type Section } from "@/lib/books/types";
 import { queryKeys, requireUserId, useSettings, useUpdateSettings, useVocabularyIndex } from "@/lib/data/hooks";
 import { useT } from "@/lib/i18n/context";
@@ -23,6 +24,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Input, Label } from "@/components/ui/input";
 import { ErrorState, SegmentedControl, Spinner } from "@/components/ui/misc";
 import { PdfLayoutPage, type LayoutWordHit } from "./pdf-layout-page";
+import { RecapDialog } from "./recap-dialog";
 import { TextSection, type ActiveRange } from "./text-section";
 import { TranslationPanel, type TranslationRequest } from "./translation-panel";
 
@@ -84,7 +86,9 @@ export function Reader({ bookId }: { bookId: string }) {
   const [anchor, setAnchor] = useState<ActiveRange | null>(null);
   const [phraseMode, setPhraseMode] = useState(false);
   const [selectionHit, setSelectionHit] = useState<{ request: TranslationRequest; top: number; left: number } | null>(null);
-  const [dialog, setDialog] = useState<null | "toc" | "bookmarks" | "settings">(null);
+  const [dialog, setDialog] = useState<null | "toc" | "bookmarks" | "settings" | "recap">(null);
+  /** On returning to a book, offer a recap of the pages before the mark. */
+  const [recapOffer, setRecapOffer] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [contentWidth, setContentWidth] = useState(720);
   const [progress, setProgress] = useState(0);
@@ -317,6 +321,7 @@ export function Reader({ bookId }: { bookId: string }) {
         progressRef.current = latest?.progress ?? 0;
         setProgress(latest?.progress ?? 0);
         setMarker(latest ? start : null);
+        setRecapOffer(Boolean(latest && (latest.progress ?? 0) > 0));
         modeRef.current = startMode;
         setMode(startMode);
         setDoc(opened);
@@ -480,6 +485,17 @@ export function Reader({ bookId }: { bookId: string }) {
     };
   }, [book, sessionId, supabase, queryClient]);
 
+  useEffect(() => {
+    if (!recapOffer) return;
+    const timer = setTimeout(() => setRecapOffer(false), 20_000);
+    return () => clearTimeout(timer);
+  }, [recapOffer]);
+
+  function openRecap() {
+    setRecapOffer(false);
+    setDialog("recap");
+  }
+
   // Refresh lists when leaving the reader.
   useEffect(() => () => {
     queryClient.invalidateQueries({ queryKey: queryKeys.books });
@@ -540,6 +556,7 @@ export function Reader({ bookId }: { bookId: string }) {
     setAnchor(null);
     setSelectionHit(null);
     navigator.vibrate?.(15);
+    setRecapOffer(false);
     saveMark(location);
     toast.success(t("reader.markedHere"), { id: "reader-mark", duration: 1800 });
   }
@@ -791,6 +808,7 @@ export function Reader({ bookId }: { bookId: string }) {
               {mode === "text" ? <FileImage /> : <FileText />}
             </Button>
           )}
+          <Button variant="ghost" size="icon" aria-label={t("reader.recap")} title={t("reader.recap")} disabled={!marker} onClick={openRecap}><History /></Button>
           <Button variant="ghost" size="icon" aria-label={t("reader.contents")} onClick={() => setDialog("toc")}><List /></Button>
           <Button variant="ghost" size="icon" aria-label={t("reader.bookmarks")} onClick={() => setDialog("bookmarks")}><Bookmark /></Button>
           <Button variant="ghost" size="icon" aria-label={t("reader.settings")} onClick={() => setDialog("settings")}><Settings2 /></Button>
@@ -917,6 +935,25 @@ export function Reader({ bookId }: { bookId: string }) {
           </Button>
         </div>
       </footer>
+
+      {recapOffer && marker && !request && (
+        <div className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-30 mx-auto flex w-[calc(100%-1.5rem)] max-w-xl items-center gap-2 rounded-xl border bg-popover p-2 ps-3 text-sm text-popover-foreground shadow-lg animate-in fade-in-0 slide-in-from-bottom-2" role="status">
+          <History className="size-4 shrink-0 text-primary" />
+          <span className="flex-1">{t("reader.recapPrompt")}</span>
+          <Button size="sm" onClick={openRecap} data-testid="recap-offer">{t("reader.recapTitle")}</Button>
+          <Button variant="ghost" size="icon-sm" aria-label={t("common.close")} onClick={() => setRecapOffer(false)}><X /></Button>
+        </div>
+      )}
+
+      {book && doc && marker && (
+        <RecapDialog
+          open={dialog === "recap"}
+          onOpenChange={(o) => !o && setDialog(null)}
+          bookId={book.id}
+          markKey={`${marker.section}:${marker.block}:${marker.char ?? marker.offset.toFixed(4)}`}
+          getPassage={() => collectReadText(doc, marker, 8000)}
+        />
+      )}
 
       {/* Floating "Translate" for native selections */}
       {selectionHit && !request && (

@@ -238,6 +238,7 @@ function clearPrivateCaches() {
   try {
     navigator.serviceWorker?.controller?.postMessage({ type: "clear-user-caches" });
     void caches?.delete("ej-books-v1");
+    for (const key of Object.keys(localStorage)) if (key.startsWith("ej:recap:")) localStorage.removeItem(key);
   } catch {
     // Best effort: signing out must never be blocked.
   }

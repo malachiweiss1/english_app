@@ -139,6 +139,13 @@ const server = createServer(async (req, res) => {
   if (/contextual dictionary/.test(system)) payload = translation(lastUser);
   else if (/You create English exercises/.test(system)) payload = batch(lastUser);
   else if (/evaluating answers/.test(system)) payload = evaluation(lastUser);
+  else if (/get back into it/.test(system)) payload = {
+    // Echo the end of the passage so tests can check nothing after the mark was sent.
+    summary_he: `סיכום של מה שקראת. סוף הקטע: ${(/"""([\s\S]*)"""/.exec(lastUser)?.[1] ?? "").trim().slice(-40)}`,
+    last_scene_he: "אנה עומדת ליד הנהר.",
+    characters: [{ name: "Anna", who_he: "הגיבורה" }],
+    key_terms: [{ en: "bank", he: "גדה" }],
+  };
   else payload = chat(lastUser);
 
   send(200, {

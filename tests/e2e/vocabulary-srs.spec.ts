@@ -84,7 +84,9 @@ test.describe("vocabulary, spaced repetition, XP and goals", () => {
     await page.getByLabel("Hebrew translation").fill("נהר גדול");
     await page.getByRole("button", { name: "Save" }).click();
     await expect.poll(async () => (await db().query("select translation_he from public.vocabulary where user_id = $1", [user.id])).rows[0]?.translation_he).toBe("נהר גדול");
-    if (!(await page.getByRole("button", { name: "Delete" }).isVisible())) await page.getByTestId("vocabulary-list").getByText("river").click();
+    // Saving closes the entry; reopen it to delete.
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await page.getByTestId("vocabulary-list").getByText("river").click();
     page.once("dialog", (d) => d.accept());
     await page.getByRole("button", { name: "Delete" }).click();
     await expect.poll(async () => (await db().query("select count(*)::int as n from public.vocabulary where user_id = $1", [user.id])).rows[0].n).toBe(0);

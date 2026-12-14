@@ -171,3 +171,21 @@ export type ExercisePrompt =
   | { type: "sentence_construction"; target_word: string; translation_he: string; part_of_speech: string; definition_en: string; instruction: string }
   | { type: "reading_comprehension"; question: string; options: string[]; book_title?: string }
   | { type: "free_writing"; task: string; min_words: number; max_words: number; tips: string[] };
+
+// ---------------------------------------------------------------------------
+// "Where was I?" recap of the text read so far
+// ---------------------------------------------------------------------------
+
+export const recapSchema = z.object({
+  summary_he: z.string().min(1).max(1500).describe("Hebrew summary of the passage, 4-7 sentences, most weight on the end"),
+  last_scene_he: z.string().max(600).describe("Hebrew: exactly where the reader stopped — the last moment of the passage"),
+  characters: z.array(z.object({
+    name: z.string().max(80).describe("Name as written in the book (English)"),
+    who_he: z.string().max(200).describe("Hebrew: who they are / their role so far"),
+  })).max(6),
+  key_terms: z.array(z.object({
+    en: z.string().max(60),
+    he: z.string().max(120),
+  })).max(5).describe("Up to 5 English words from the passage that help follow the story, with Hebrew meaning"),
+});
+export type Recap = z.infer<typeof recapSchema>;

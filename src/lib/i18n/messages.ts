@@ -48,7 +48,7 @@ export const en = {
     contents: "Contents", page: "Page {n} of {total}", section: "{n} / {total}", previous: "Previous", next: "Next",
     phraseMode: "Phrase mode", phraseHint: "Tap the first and last word of a phrase.", translateSelection: "Translate",
     noText: "This page has no selectable text. Switch to the original layout.", settings: "Reading settings",
-    loadFailed: "Could not open this book.", endOfBook: "You reached the end of the book!", markedHere: "Marked — you read up to here", markHint: "Long-press a word to mark where you stopped", goToMark: "Go to my mark", finishBook: "Mark the book as finished", finished: "Book finished!", goToPage: "Go to page",
+    loadFailed: "Could not open this book.", endOfBook: "You reached the end of the book!", markedHere: "Marked — you read up to here", markHint: "Long-press a word to mark where you stopped", goToMark: "Go to my mark", finishBook: "Mark the book as finished", finished: "Book finished!", recap: "Recap: where was I?", recapPrompt: "Back to this book? Get a quick recap.", recapTitle: "Where were we?", recapLoading: "Summarising the pages before your mark…", recapStopped: "Where you stopped", recapCharacters: "Characters", recapTerms: "Words that help", recapNote: "Based only on the text before your yellow mark, so no spoilers.", recapTooShort: "Read a little more (and mark where you stopped) to get a recap.", goToPage: "Go to page",
     activeTime: "Active reading time today: {n} min",
   },
   translate: {
@@ -187,7 +187,7 @@ export const he: Messages = {
     contents: "תוכן עניינים", page: "עמוד {n} מתוך {total}", section: "{n} / {total}", previous: "הקודם", next: "הבא",
     phraseMode: "מצב ביטוי", phraseHint: "הקש על המילה הראשונה והאחרונה של הביטוי.", translateSelection: "תרגם",
     noText: "בעמוד זה אין טקסט שניתן לבחור. עבור לפריסה המקורית.", settings: "הגדרות קריאה",
-    loadFailed: "לא ניתן לפתוח את הספר.", endOfBook: "הגעת לסוף הספר!", markedHere: "סומן — קראת עד כאן", markHint: "לחיצה ארוכה על מילה מסמנת עד איפה קראת", goToMark: "מעבר לסימון שלי", finishBook: "סימון הספר כגמור", finished: "סיימת את הספר!", goToPage: "מעבר לעמוד",
+    loadFailed: "לא ניתן לפתוח את הספר.", endOfBook: "הגעת לסוף הספר!", markedHere: "סומן — קראת עד כאן", markHint: "לחיצה ארוכה על מילה מסמנת עד איפה קראת", goToMark: "מעבר לסימון שלי", finishBook: "סימון הספר כגמור", finished: "סיימת את הספר!", recap: "תזכורת: איפה הייתי?", recapPrompt: "חוזרים לספר? אפשר לקבל תזכורת קצרה.", recapTitle: "איפה היינו?", recapLoading: "מסכם את העמודים שלפני הסימון שלך…", recapStopped: "איפה עצרת", recapCharacters: "דמויות", recapTerms: "מילים שיעזרו", recapNote: "מבוסס רק על הטקסט שלפני הסימון הצהוב, כך שאין ספוילרים.", recapTooShort: "כדאי לקרוא עוד קצת ולסמן איפה עצרת כדי לקבל תזכורת.", goToPage: "מעבר לעמוד",
     activeTime: "זמן קריאה פעיל היום: {n} דק׳",
   },
   translate: {

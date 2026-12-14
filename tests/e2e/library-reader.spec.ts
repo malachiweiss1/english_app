@@ -125,6 +125,36 @@ test.describe("library, reader & contextual translation", () => {
     await other.close();
   });
 
+  test("returning to a book offers an AI recap of only the text before the mark", async ({ authed: page }) => {
+    await uploadFile(page, "recap.txt", "text/plain", Buffer.from(makeTxtBook(3)));
+    await openBook(page, "The River House");
+    // No mark yet → no offer, and the recap button is disabled.
+    await expect(page.getByTestId("recap-offer")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Recap: where was I?" })).toBeDisabled();
+
+    const second = await scrollToSection(page, 1);
+    const target = second.locator("span.w").nth(25);
+    const markedWord = (await target.textContent())!;
+    await longPress(page, target);
+    await expect(target).toHaveClass(/\bmarked\b/);
+
+    await page.reload();
+    const before = await aiCalls();
+    await page.getByTestId("recap-offer").click();
+    const recap = page.getByTestId("recap");
+    await expect(recap.getByText("אנה עומדת ליד הנהר.")).toBeVisible();
+    await expect(recap.getByText("Anna")).toBeVisible();
+    // The passage sent to the AI ends exactly at the marked word.
+    await expect(recap.getByText(new RegExp(`${markedWord}\\W*$`))).toBeVisible();
+    expect(await aiCalls()).toBe(before + 1);
+
+    // Reopening for the same mark uses the saved recap (no new AI call).
+    await recap.getByRole("button", { name: "Close" }).click();
+    await page.getByRole("button", { name: "Recap: where was I?" }).click();
+    await expect(page.getByTestId("recap").getByText("אנה עומדת ליד הנהר.")).toBeVisible();
+    expect(await aiCalls()).toBe(before + 1);
+  });
+
   test("PDF upload: text extraction, page navigation and original layout mode", async ({ authed: page, user }) => {
     const paragraphs = Array.from({ length: 6 }, () => RIVER_PARAGRAPHS).flat();
     const pdf = makePdf({ pages: paragraphsToPages(paragraphs, 30), title: "A PDF Story" });
