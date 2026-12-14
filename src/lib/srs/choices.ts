@@ -4,6 +4,28 @@ export interface ChoiceWord {
   id: string;
   lemma: string;
   translation_he: string;
+  /** The form met in the book; translation_he translates this form in its context. */
+  word?: string;
+  word_family?: unknown;
+}
+
+/**
+ * The English/Hebrew pair a card asks about. translation_he belongs to the form met in the
+ * book, so the base form is shown only when its own Hebrew is known; otherwise the book form.
+ */
+export function cardPair(w: ChoiceWord): { en: string; he: string } {
+  const surface = (w.word ?? w.lemma).trim();
+  if (surface.toLowerCase() === w.lemma.trim().toLowerCase()) return { en: w.lemma, he: w.translation_he };
+  const family = Array.isArray(w.word_family) ? (w.word_family as { form?: unknown; translation_he?: unknown }[]) : [];
+  const base = family.find((f) => typeof f.form === "string" && f.form.trim().toLowerCase() === w.lemma.trim().toLowerCase());
+  if (base && typeof base.translation_he === "string" && base.translation_he.trim()) return { en: w.lemma, he: base.translation_he.trim() };
+  return { en: surface, he: w.translation_he };
+}
+
+/** Drops parenthetical explanations ("קטכיזם (ספר לימוד…)" -> "קטכיזם") to keep options short. */
+export function shortOption(text: string): string {
+  const short = text.replace(/\s*[(\[][^)\]]*[)\]]/g, "").replace(/\s+/g, " ").trim();
+  return short || text.trim();
 }
 
 /** Common words used as wrong options when the vocabulary is still small. */
@@ -48,14 +70,13 @@ export function buildChoices(
   seed: string,
   count = 4,
 ): { options: string[]; correct: number } {
-  const pick = (w: { lemma?: string; en?: string; translation_he?: string; he?: string }) =>
-    direction === "en_he" ? (w.translation_he ?? w.he ?? "") : (w.lemma ?? w.en ?? "");
-  const answer = pick(target);
+  const pick = (w: { en: string; he: string }) => shortOption(direction === "en_he" ? w.he : w.en);
+  const answer = pick(cardPair(target));
   const rand = seeded(seed);
   const seen = new Set([norm(answer)]);
   const wrong: string[] = [];
   const candidates = [
-    ...shuffle(pool.filter((w) => w.id !== target.id), rand).map(pick),
+    ...shuffle(pool.filter((w) => w.id !== target.id), rand).map((w) => pick(cardPair(w))),
     ...shuffle(FILLERS, rand).map(pick),
   ];
   for (const c of candidates) {

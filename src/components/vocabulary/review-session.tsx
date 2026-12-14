@@ -6,7 +6,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Check, CheckCircle2, PartyPopper, Volume2, X } from "lucide-react";
 import { toast } from "sonner";
 import { scheduleReview, type CardRow, type ReviewRating } from "@/lib/srs/fsrs";
-import { buildChoices, type ChoiceWord } from "@/lib/srs/choices";
+import { buildChoices, cardPair, type ChoiceWord } from "@/lib/srs/choices";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { queryKeys } from "@/lib/data/hooks";
 import { useT } from "@/lib/i18n/context";
@@ -81,7 +81,7 @@ export function ReviewSession() {
         fresh = [...cards.filter((c) => c.direction === "en_he"), ...cards.filter((c) => c.direction === "he_en")].slice(0, newAllowed);
       }
       // Other saved words supply the wrong options of each multiple-choice question.
-      const { data: pool } = await supabase.from("vocabulary").select("id, lemma, translation_he").limit(500);
+      const { data: pool } = await supabase.from("vocabulary").select("id, word, lemma, translation_he, word_family").limit(500);
       return { cards: interleave((dueRes.data as unknown as ReviewCard[]) ?? [], fresh), pool: (pool ?? []) as ChoiceWord[] };
     },
   });
@@ -214,6 +214,8 @@ export function ReviewSession() {
   }
 
   const v = card.vocabulary;
+  const pair = cardPair(v);
+  const bookForm = pair.en.toLowerCase() !== v.word.trim().toLowerCase();
   const enFront = card.direction === "en_he";
   const total = done + queue.length;
   const examples = (Array.isArray(v.examples) ? v.examples : []) as { en?: string; he?: string }[];
@@ -232,16 +234,16 @@ export function ReviewSession() {
           {enFront ? (
             <>
               <p className="flex items-center gap-2 font-serif text-3xl font-bold" dir="ltr" lang="en">
-                {v.lemma}
+                {pair.en}
                 {canSpeak() && (
-                  <button type="button" aria-label={t("translate.pronounce")} onClick={() => speak(v.lemma)} className="rounded-full p-1.5 text-muted-foreground hover:bg-accent"><Volume2 className="size-5" /></button>
+                  <button type="button" aria-label={t("translate.pronounce")} onClick={() => speak(pair.en)} className="rounded-full p-1.5 text-muted-foreground hover:bg-accent"><Volume2 className="size-5" /></button>
                 )}
               </p>
               {v.source_sentence && <p dir="ltr" lang="en" className="max-w-sm text-sm italic text-muted-foreground">{highlight(v.source_sentence, v.word)}</p>}
             </>
           ) : (
             <>
-              <p dir="rtl" lang="he" className="text-3xl font-bold">{v.translation_he}</p>
+              <p dir="rtl" lang="he" className="text-3xl font-bold">{pair.he}</p>
               {v.part_of_speech && <Badge variant="secondary">{v.part_of_speech}</Badge>}
             </>
           )}
@@ -249,11 +251,16 @@ export function ReviewSession() {
           {revealed && (
             <div className="mt-3 w-full space-y-2 border-t pt-4 animate-in fade-in-0" data-testid="flashcard-answer">
               {enFront ? (
-                <p dir="rtl" lang="he" className="text-2xl font-semibold text-primary">{v.translation_he}</p>
+                <p dir="rtl" lang="he" className="text-2xl font-semibold text-primary">{pair.he}</p>
               ) : (
                 <p dir="ltr" lang="en" className="flex items-center justify-center gap-2 font-serif text-2xl font-semibold text-primary">
-                  {v.lemma}
-                  {canSpeak() && <button type="button" aria-label={t("translate.pronounce")} onClick={() => speak(v.lemma)} className="rounded-full p-1 text-muted-foreground hover:bg-accent"><Volume2 className="size-4" /></button>}
+                  {pair.en}
+                  {canSpeak() && <button type="button" aria-label={t("translate.pronounce")} onClick={() => speak(pair.en)} className="rounded-full p-1 text-muted-foreground hover:bg-accent"><Volume2 className="size-4" /></button>}
+                </p>
+              )}
+              {bookForm && (
+                <p className="text-sm text-muted-foreground" data-testid="book-form">
+                  {t("review.inBook")}: <span dir="ltr" lang="en" className="font-semibold text-foreground">{v.word}</span> = <span dir="rtl" lang="he" className="font-semibold text-foreground">{v.translation_he}</span>
                 </p>
               )}
               {v.definition_en && <p dir="ltr" className="text-sm">{v.definition_en}</p>}

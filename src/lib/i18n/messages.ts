@@ -68,7 +68,7 @@ export const en = {
   },
   review: {
     title: "Flashcards",
-    chooseHe: "Choose the correct translation", chooseEn: "Choose the English word", wrongChoice: "Not this time. It will come back soon.",
+    inBook: "In the book", chooseHe: "Choose the correct translation", chooseEn: "Choose the English word", wrongChoice: "Not this time. It will come back soon.",
     correct: "Correct!",
     incorrect: "Not quite", done: "Session complete", doneHint: "You reviewed {n} cards.", nothingDue: "Nothing to review right now.",
     nothingDueHint: "New reviews will appear when they are due. Save more words while reading!",
@@ -208,7 +208,7 @@ export const he: Messages = {
   },
   review: {
     title: "כרטיסיות",
-    chooseHe: "בחר את התרגום הנכון", chooseEn: "בחר את המילה באנגלית", wrongChoice: "לא הפעם. המילה תחזור בקרוב.",
+    inBook: "בספר", chooseHe: "בחר את התרגום הנכון", chooseEn: "בחר את המילה באנגלית", wrongChoice: "לא הפעם. המילה תחזור בקרוב.",
     correct: "נכון!",
     incorrect: "לא בדיוק", done: "הסשן הסתיים", doneHint: "חזרת על {n} כרטיסיות.", nothingDue: "אין מה לחזור כרגע.",
     nothingDueHint: "חזרות חדשות יופיעו כשיגיע זמנן. שמור עוד מילים בזמן הקריאה!",

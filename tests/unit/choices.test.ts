@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildChoices } from "@/lib/srs/choices";
+import { buildChoices, cardPair, shortOption } from "@/lib/srs/choices";
 
 const target = { id: "a", lemma: "river", translation_he: "נהר" };
 const pool = [
@@ -26,5 +26,20 @@ describe("buildChoices", () => {
 
   it("is stable for the same seed", () => {
     expect(buildChoices(target, "en_he", pool, "s1")).toEqual(buildChoices(target, "en_he", pool, "s1"));
+  });
+});
+
+describe("cardPair and shortOption", () => {
+  it("uses the base form's own Hebrew when the word family has it", () => {
+    const w = { id: "x", word: "cushions", lemma: "cushion", translation_he: "כריות", word_family: [{ form: "cushion", label_he: "יחיד", translation_he: "כרית", kind: "inflection" }] };
+    expect(cardPair(w)).toEqual({ en: "cushion", he: "כרית" });
+  });
+  it("falls back to the form met in the book so the pair always matches", () => {
+    expect(cardPair({ id: "x", word: "cushions", lemma: "cushion", translation_he: "כריות", word_family: [] })).toEqual({ en: "cushions", he: "כריות" });
+    expect(cardPair({ id: "y", word: "River", lemma: "river", translation_he: "נהר" })).toEqual({ en: "river", he: "נהר" });
+  });
+  it("drops parenthetical explanations", () => {
+    expect(shortOption("קטכיזם (ספר לימוד הדת)")).toBe("קטכיזם");
+    expect(shortOption("(רק הסבר)")).toBe("(רק הסבר)");
   });
 });
