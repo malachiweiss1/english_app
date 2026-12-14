@@ -347,3 +347,22 @@ describe("dashboard and statistics", () => {
     expect(rows.map((r) => r.l)).toEqual([1, 1, 2, 2, 3, 5, 10]);
   });
 });
+
+describe("sentence pair dismissals", () => {
+  it("lets users retire only their own pairs", async () => {
+    const owner = await createUser();
+    const other = await createUser();
+    const ex = (await pool.query(
+      "insert into public.exercises (user_id, type, difficulty, prompt) values ($1, 'translation', 2, '{}') returning id", [owner])).rows[0].id;
+    const attempt = (await pool.query(
+      `insert into public.exercise_attempts (user_id, exercise_id, exercise_type, answer, score, is_correct, evaluated_by, local_date)
+       values ($1, $2, 'translation', 'She go home.', 50, false, 'ai', current_date) returning id`, [owner, ex])).rows[0].id;
+
+    await expect(asUser(other, (c) => c.query("insert into public.sentence_pair_dismissals (user_id, attempt_id) values ($1, $2)", [other, attempt]))).rejects.toThrow(/row-level security/);
+    await asUser(owner, (c) => c.query("insert into public.sentence_pair_dismissals (attempt_id) values ($1)", [attempt]));
+    expect((await asUser(other, (c) => c.query("select * from public.sentence_pair_dismissals"))).rows).toHaveLength(0);
+    expect((await asUser(owner, (c) => c.query("select attempt_id from public.sentence_pair_dismissals"))).rows).toEqual([{ attempt_id: attempt }]);
+    await deleteUser(other);
+    await deleteUser(owner);
+  });
+});

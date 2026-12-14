@@ -40,6 +40,14 @@ export const en = {
     uploadFailed: "Upload failed: {message}", uploaded: "\"{title}\" added to your library.",
     read: "Read", scannedBadge: "Scanned", partialBadge: "Partial", finished: "Finished", notStarted: "Not started", pages: "{n} pages", sections: "{n} sections",
   },
+  pairs: {
+    question: "Which sentence is correct?", wrongPick: "That is the sentence with the mistake.",
+    gotIt: "Got it, remove", gotItHint: "Remove the pair once you have learned the lesson; it will not come back.",
+    removed: "Removed. This pair will not come back.", removeFailed: "Could not remove the pair. Try again.",
+    removedCount: "{n} pairs removed", restore: "Bring them back", restored: "Removed pairs are back.",
+    done: "Round complete", doneHint: "{right} correct picks out of {n}.", again: "Another round",
+    empty: "No sentence pairs yet", emptyHint: "When your answers in Hebrew → English or Sentence building get corrected, your sentence and the corrected one appear here as a pair.",
+  },
   catalog: {
     title: "Discover books", subtitle: "Free classics from Project Gutenberg", search: "Search title or author", topics: "Topics",
     topic: { popular: "Popular", adventure: "Adventure", detective: "Mystery", love: "Love stories", children: "Children", science_fiction: "Science fiction", short_stories: "Short stories", humor: "Humour" },
@@ -86,13 +94,14 @@ export const en = {
     types: {
       translation: "Hebrew → English", fill_blank: "Fill in the blank", grammar_correction: "Grammar correction",
       sentence_construction: "Sentence building", reading_comprehension: "Reading comprehension", free_writing: "Free writing",
-      chat: "Conversation", flashcards: "Flashcards",
+      chat: "Conversation", flashcards: "Flashcards", choose_correct: "Which sentence is correct?",
     },
     descriptions: {
       translation: "Translate Hebrew sentences into natural English.", fill_blank: "Complete sentences with your words.",
       grammar_correction: "Find and fix the mistake.", sentence_construction: "Use a target word in your own sentence.",
       reading_comprehension: "Questions about what you have read — no spoilers.", free_writing: "Summarise or share your opinion.",
       chat: "Talk about your books in English.", flashcards: "Spaced-repetition review.",
+      choose_correct: "Your own sentences vs. their corrections: pick the right one.",
     },
     generating: "Preparing your exercise…", evaluating: "Checking your answer…", yourAnswer: "Your answer",
     writeHere: "Write your answer in English…", score: "Score", corrected: "Corrected", alternatives: "Other natural ways",
@@ -187,6 +196,14 @@ export const he: Messages = {
     uploadFailed: "ההעלאה נכשלה: {message}", uploaded: "\"{title}\" נוסף לספרייה.",
     read: "קרא", scannedBadge: "סרוק", partialBadge: "חלקי", finished: "הסתיים", notStarted: "טרם התחיל", pages: "{n} עמודים", sections: "{n} חלקים",
   },
+  pairs: {
+    question: "איזה משפט נכון?", wrongPick: "זה המשפט עם הטעות.",
+    gotIt: "הבנתי, להסיר", gotItHint: "הסר את הזוג כשהפנמת את הטעות; הוא לא יחזור.",
+    removed: "הוסר. הזוג הזה לא יחזור.", removeFailed: "לא הצלחנו להסיר את הזוג. נסה שוב.",
+    removedCount: "{n} זוגות הוסרו", restore: "להחזיר אותם", restored: "הזוגות שהוסרו חזרו.",
+    done: "הסבב הסתיים", doneHint: "{right} בחירות נכונות מתוך {n}.", again: "סבב נוסף",
+    empty: "אין עדיין זוגות משפטים", emptyHint: "כשתשובות שלך בתרגום מעברית או בבניית משפטים מתוקנות, המשפט שלך והמשפט המתוקן יופיעו כאן כזוג.",
+  },
   catalog: {
     title: "גילוי ספרים", subtitle: "ספרי מופת בחינם מפרויקט גוטנברג", search: "חיפוש לפי שם ספר או מחבר", topics: "נושאים",
     topic: { popular: "פופולרי", adventure: "הרפתקאות", detective: "בלשי", love: "אהבה", children: "ילדים", science_fiction: "מדע בדיוני", short_stories: "סיפורים קצרים", humor: "הומור" },
@@ -233,13 +250,14 @@ export const he: Messages = {
     types: {
       translation: "עברית ← אנגלית", fill_blank: "השלמת חסר", grammar_correction: "תיקון דקדוק",
       sentence_construction: "בניית משפטים", reading_comprehension: "הבנת הנקרא", free_writing: "כתיבה חופשית",
-      chat: "שיחה", flashcards: "כרטיסיות",
+      chat: "שיחה", flashcards: "כרטיסיות", choose_correct: "איזה משפט נכון?",
     },
     descriptions: {
       translation: "תרגם משפטים מעברית לאנגלית טבעית.", fill_blank: "השלם משפטים עם המילים שלך.",
       grammar_correction: "מצא ותקן את הטעות.", sentence_construction: "השתמש במילת יעד במשפט משלך.",
       reading_comprehension: "שאלות על מה שקראת — בלי ספוילרים.", free_writing: "סכם או הבע דעה.",
       chat: "שוחח באנגלית על הספרים שלך.", flashcards: "חזרה מרווחת.",
+      choose_correct: "המשפטים שכתבת מול התיקון שלהם: בחר את הנכון.",
     },
     generating: "מכין את התרגיל…", evaluating: "בודק את התשובה…", yourAnswer: "התשובה שלך",
     writeHere: "כתוב את תשובתך באנגלית…", score: "ציון", corrected: "גרסה מתוקנת", alternatives: "ניסוחים טבעיים נוספים",

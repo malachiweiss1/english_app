@@ -153,6 +153,18 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"sentence_pair_dismissals": {
+                  Row: {
+                    "attempt_id": string,"created_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "attempt_id": string,"created_at"?: string,"user_id"?: string
+                  }
+                  Update: {
+                    "attempt_id"?: string,"created_at"?: string,"user_id"?: string
+                  }
+                  Relationships: []
                 },"exercise_attempts": {
                   Row: {
                     "answer": string,"created_at": string,"evaluated_by": string,"exercise_id": string,"exercise_type": string,"feedback": NonNullable<Json>,"id": string,"is_correct": boolean,"local_date": string,"score": number,"user_id": string

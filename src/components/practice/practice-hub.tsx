@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { BookOpenCheck, Brush, Languages, Layers, MessagesSquare, PencilLine, SpellCheck2, TextCursorInput } from "lucide-react";
+import { BookOpenCheck, Brush, CheckCheck, Languages, Layers, MessagesSquare, PencilLine, SpellCheck2, TextCursorInput } from "lucide-react";
 import { useDashboard, useStats } from "@/lib/data/hooks";
 import { useT } from "@/lib/i18n/context";
 import { PageHeader } from "@/components/app/nav";
@@ -15,6 +15,7 @@ export const PRACTICE_ITEMS = [
   { key: "sentence_construction", href: "/practice/sentence_construction", icon: Brush, color: "text-chart-3 bg-chart-3/15" },
   { key: "reading_comprehension", href: "/practice/reading_comprehension", icon: BookOpenCheck, color: "text-chart-5 bg-chart-5/12" },
   { key: "free_writing", href: "/practice/free_writing", icon: PencilLine, color: "text-chart-1 bg-chart-1/12" },
+  { key: "choose_correct", href: "/practice/choose", icon: CheckCheck, color: "text-chart-4 bg-chart-4/12" },
   { key: "chat", href: "/practice/chat", icon: MessagesSquare, color: "text-chart-2 bg-chart-2/12" },
   { key: "flashcards", href: "/vocabulary/review", icon: Layers, color: "text-chart-3 bg-chart-3/15" },
 ] as const;
