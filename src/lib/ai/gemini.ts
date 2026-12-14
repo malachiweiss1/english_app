@@ -203,3 +203,29 @@ export function parseModelJson(text: string): unknown {
     throw new AiError("invalid_response", "The model returned malformed JSON.");
   }
 }
+
+export interface GeminiModelInfo {
+  name: string;
+  displayName: string;
+}
+
+/**
+ * Lists the models this API key can call with generateContent (free metadata call,
+ * not counted against generation quotas). Used to pick a valid GEMINI_MODEL.
+ */
+export async function listGeminiModels(config: AiConfig, fetchImpl: typeof fetch = fetch): Promise<GeminiModelInfo[]> {
+  if (!config.apiKey) throw new AiError("not_configured", "GEMINI_API_KEY is not set on the server.");
+  const response = await fetchImpl(`${config.baseUrl}/models?pageSize=200`, {
+    headers: { "x-goog-api-key": config.apiKey },
+    signal: AbortSignal.timeout(config.timeoutMs),
+  });
+  if (response.status === 401 || response.status === 403) {
+    throw new AiError("not_configured", "The Gemini API key was rejected.");
+  }
+  if (!response.ok) throw new AiError("upstream_error", `Listing models failed (HTTP ${response.status}).`);
+  const json = (await response.json()) as { models?: { name: string; displayName?: string; supportedGenerationMethods?: string[] }[] };
+  return (json.models ?? [])
+    .filter((m) => m.supportedGenerationMethods?.includes("generateContent"))
+    .map((m) => ({ name: m.name.replace(/^models\//, ""), displayName: m.displayName ?? "" }))
+    .filter((m) => /gemini/i.test(m.name) && !/embedding|image|tts|audio|live/i.test(m.name));
+}

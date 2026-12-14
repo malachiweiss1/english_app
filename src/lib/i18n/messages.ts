@@ -124,7 +124,7 @@ export const en = {
     usedToday: "Requests today", limit: "Daily request limit", notConfigured: "AI is not configured on the server (GEMINI_API_KEY).",
     quotaExhausted: "Today's free Gemini quota is exhausted. It resets at midnight Pacific time.",
     aiHint: "Free tier only. Reading and reviews keep working when the limit is reached.", account: "Account",
-    saved: "Settings saved", chatCorrections: "Correct my English in conversations",
+    checkModels: "Check available models", availableModels: "Models available to your key", modelHint: "To change the model, set GEMINI_MODEL in Vercel (Settings → Environment Variables) and redeploy.", modelMissing: "The configured model is not available for this key.", saved: "Settings saved", chatCorrections: "Correct my English in conversations",
   },
   aiErrors: {
     not_configured: "AI features are not configured on the server.",
@@ -263,7 +263,7 @@ export const he: Messages = {
     usedToday: "בקשות היום", limit: "מגבלת בקשות יומית", notConfigured: "ה-AI לא הוגדר בשרת (GEMINI_API_KEY).",
     quotaExhausted: "המכסה החינמית של Gemini להיום נוצלה. היא מתאפסת בחצות לפי שעון האוקיינוס השקט.",
     aiHint: "שכבה חינמית בלבד. קריאה וחזרות ממשיכות לעבוד גם כשהמגבלה מושגת.", account: "חשבון",
-    saved: "ההגדרות נשמרו", chatCorrections: "תקן את האנגלית שלי בשיחות",
+    checkModels: "בדוק אילו מודלים זמינים", availableModels: "מודלים זמינים למפתח שלך", modelHint: "כדי להחליף מודל, הגדר GEMINI_MODEL ב-Vercel (Settings ← Environment Variables) ובצע Redeploy.", modelMissing: "המודל המוגדר אינו זמין למפתח הזה.", saved: "ההגדרות נשמרו", chatCorrections: "תקן את האנגלית שלי בשיחות",
   },
   aiErrors: {
     not_configured: "תכונות ה-AI לא הוגדרו בשרת.",

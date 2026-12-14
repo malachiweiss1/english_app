@@ -5,14 +5,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTheme } from "next-themes";
 import { toast } from "sonner";
 import { LogOut } from "lucide-react";
-import { queryKeys, requireUserId, useAiStatus, useSession, useSettings, useUpdateSettings, type DailyGoal } from "@/lib/data/hooks";
+import { apiFetch, queryKeys, requireUserId, useAiStatus, useSession, useSettings, useUpdateSettings, type DailyGoal } from "@/lib/data/hooks";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { useT } from "@/lib/i18n/context";
 import { PageHeader } from "@/components/app/nav";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input, Label, NativeSelect } from "@/components/ui/input";
-import { ErrorState, Progress, SegmentedControl, Skeleton, Switch } from "@/components/ui/misc";
+import { ErrorState, Progress, SegmentedControl, Skeleton, Spinner, Switch } from "@/components/ui/misc";
 
 const GOAL_TYPES = ["reading_minutes", "new_words", "reviews", "translations", "comprehension", "exercises"] as const;
 
@@ -188,6 +188,7 @@ export function SettingsView() {
             </div>
           </div>
         )}
+        <ModelList />
         <NumberField id="ai-limit" label={t("settings.limit")} value={settings.ai_daily_limit} min={0} max={10000} onCommit={(v) => save({ ai_daily_limit: v })} />
       </Section>
 
@@ -197,6 +198,37 @@ export function SettingsView() {
           <Button type="submit" variant="outline"><LogOut /> {t("common.signOut")}</Button>
         </form>
       </Section>
+    </div>
+  );
+}
+
+interface ModelsResponse { current: string; currentAvailable: boolean; models: { name: string; displayName: string }[] }
+
+/** Lists the models the server's Gemini key can use (helps choose GEMINI_MODEL). */
+function ModelList() {
+  const { t } = useT();
+  const models = useMutation({ mutationFn: () => apiFetch<ModelsResponse>("/api/ai/models") });
+  return (
+    <div className="space-y-2 text-sm">
+      <Button variant="outline" size="sm" onClick={() => models.mutate()} disabled={models.isPending}>
+        {models.isPending ? <Spinner className="size-4" /> : null} {t("settings.checkModels")}
+      </Button>
+      {models.isError && <p className="text-destructive">{(models.error as Error).message}</p>}
+      {models.data && (
+        <div className="space-y-2 rounded-lg bg-muted/50 p-3">
+          {!models.data.currentAvailable && <p className="font-medium text-destructive">{t("settings.modelMissing")} ({models.data.current})</p>}
+          <p className="font-medium">{t("settings.availableModels")}</p>
+          <ul className="space-y-1" dir="ltr" data-testid="model-list">
+            {models.data.models.map((m) => (
+              <li key={m.name} className="select-all">
+                <code className={m.name === models.data.current ? "font-bold text-success" : undefined}>{m.name}</code>
+                {m.displayName && <span className="text-muted-foreground"> — {m.displayName}</span>}
+              </li>
+            ))}
+          </ul>
+          <p className="text-xs text-muted-foreground">{t("settings.modelHint")}</p>
+        </div>
+      )}
     </div>
   );
 }

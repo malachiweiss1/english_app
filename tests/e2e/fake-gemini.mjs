@@ -108,6 +108,13 @@ const server = createServer(async (req, res) => {
     return send(200, { mode });
   }
   if (req.url === "/__stats") return send(200, { calls, mode });
+  if (/\/models(\?|$)/.test(req.url ?? "") && req.method === "GET") {
+    return send(200, { models: [
+      { name: "models/gemini-2.5-flash-lite", displayName: "Gemini 2.5 Flash-Lite", supportedGenerationMethods: ["generateContent"] },
+      { name: "models/gemini-flash-latest", displayName: "Gemini Flash Latest", supportedGenerationMethods: ["generateContent"] },
+      { name: "models/text-embedding-004", displayName: "Embedding", supportedGenerationMethods: ["embedContent"] },
+    ] });
+  }
   if (!/:generateContent$/.test(req.url ?? "")) return send(404, { error: { message: "Not found" } });
   if (!req.headers["x-goog-api-key"]) return send(403, { error: { message: "API key missing" } });
 

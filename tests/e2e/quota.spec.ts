@@ -53,3 +53,12 @@ test.describe("AI quota exhaustion", () => {
     expect((await res.json()).error.code).toBe("daily_limit");
   });
 });
+
+test("settings lists the Gemini models available to the server key", async ({ authed: page }) => {
+  await page.goto("/settings");
+  await page.getByRole("button", { name: "Check available models" }).click();
+  const list = page.getByTestId("model-list");
+  await expect(list.getByText("gemini-2.5-flash-lite", { exact: true })).toBeVisible();
+  await expect(list.getByText("gemini-flash-latest", { exact: true })).toBeVisible();
+  await expect(list.getByText("text-embedding-004")).toHaveCount(0);
+});
