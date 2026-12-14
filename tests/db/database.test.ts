@@ -63,18 +63,18 @@ describe("row level security", () => {
   });
 
   it("gives anonymous users no access", async () => {
-    const rows = await asAnon(async (c) => (await c.query("select * from public.books")).rows);
-    expect(rows).toHaveLength(0);
+    // anon has no table privileges at all (and RLS would return no rows anyway).
+    await expect(asAnon((c) => c.query("select * from public.books"))).rejects.toThrow(/permission denied/);
     await expect(asAnon((c) => c.query("select public.get_dashboard()"))).rejects.toThrow(/permission denied/);
   });
 
   it("blocks clients from writing XP, activity or achievements directly", async () => {
     await expect(asUser(alice, (c) => c.query(
       "insert into public.xp_events (user_id, source, source_key, amount, local_date) values ($1, 'exercise', 'x', 1000, current_date)", [alice],
-    ))).rejects.toThrow(/row-level security/);
+    ))).rejects.toThrow(/permission denied|row-level security/);
     await expect(asUser(alice, (c) => c.query(
       "insert into public.daily_activity (user_id, activity_date, xp_earned) values ($1, current_date, 999)", [alice],
-    ))).rejects.toThrow(/row-level security/);
+    ))).rejects.toThrow(/permission denied|row-level security/);
     await expect(asUser(alice, (c) => c.query("select public.award_xp($1, 'exercise', 'k', 10)", [alice])))
       .rejects.toThrow(/permission denied/);
   });
