@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, CheckCircle2, PartyPopper, Volume2 } from "lucide-react";
 import { toast } from "sonner";
-import { previewIntervals, scheduleReview, type CardRow, type ReviewRating } from "@/lib/srs/fsrs";
+import { intervalParts, previewIntervalMs, scheduleReview, type CardRow, type ReviewRating } from "@/lib/srs/fsrs";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { queryKeys } from "@/lib/data/hooks";
 import { useT } from "@/lib/i18n/context";
@@ -98,7 +98,13 @@ export function ReviewSession() {
   if (sessionQuery.data && queue === null) setQueue(sessionQuery.data);
 
   const card = queue?.[0];
-  const intervals = useMemo(() => (card ? previewIntervals(card) : null), [card]);
+  const intervals = useMemo(() => (card ? previewIntervalMs(card) : null), [card]);
+  // When the typed answer was checked, highlight the matching rating as a hint.
+  const suggested = check === "correct" ? 3 : check === "close" ? 2 : check === "wrong" ? 1 : null;
+  const intervalLabel = (ms: number) => {
+    const { n, unit } = intervalParts(ms);
+    return t(`review.unit.${n === "1" && unit !== "y" ? `${unit}1` : unit}`, { n });
+  };
 
   // Reset the answer UI whenever a different card (or a requeued one) is shown.
   const cardKey = card ? `${card.id}:${card.reps}` : "";
@@ -293,21 +299,23 @@ export function ReviewSession() {
                 {check === "correct" ? t("review.correct") : check === "close" ? t("review.close") : t("review.incorrect")}
               </p>
             )}
-            <div className="grid grid-cols-4 gap-2">
+            <p className="pt-1 text-center text-sm font-medium">{t("review.rateQuestion")}</p>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {([1, 2, 3, 4] as const).map((rating) => (
                 <Button
                   key={rating}
                   variant={rating === 1 ? "destructive" : rating === 3 ? "default" : rating === 4 ? "success" : "secondary"}
-                  className="h-auto flex-col gap-0 py-2"
+                  className={cn("h-auto flex-col gap-0.5 py-2.5", suggested === rating && "ring-2 ring-foreground ring-offset-2 ring-offset-card")}
                   disabled={busy}
                   onClick={() => void rate(rating)}
                   data-testid={`rate-${rating}`}
                 >
-                  <span>{t(`review.${["again", "hard", "good", "easy"][rating - 1]}`)}</span>
-                  <span className="text-[11px] font-normal opacity-80">{intervals?.[rating]}</span>
+                  <span className="text-base">{t(`review.${["again", "hard", "good", "easy"][rating - 1]}`)}</span>
+                  {intervals && <span className="text-xs font-normal opacity-85">{t("review.backIn", { t: intervalLabel(intervals[rating]) })}</span>}
                 </Button>
               ))}
             </div>
+            <p className="text-center text-xs text-muted-foreground">{t("review.rateHint")}</p>
           </div>
         )}
       </Card>

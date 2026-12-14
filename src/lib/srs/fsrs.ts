@@ -82,16 +82,36 @@ export function previewIntervals(row: CardRow, now: Date = new Date()): Record<R
   };
 }
 
-export function formatInterval(ms: number): string {
+export type IntervalUnit = "m" | "h" | "d" | "mo" | "y";
+
+/** Splits a duration into a display number and unit (minutes, hours, days, months, years). */
+export function intervalParts(ms: number): { n: string; unit: IntervalUnit } {
   const minutes = Math.max(1, Math.round(ms / 60000));
-  if (minutes < 60) return `${minutes}m`;
+  if (minutes < 60) return { n: String(minutes), unit: "m" };
   const hours = Math.round(minutes / 60);
-  if (hours < 24) return `${hours}h`;
+  if (hours < 24) return { n: String(hours), unit: "h" };
   const days = Math.round(hours / 24);
-  if (days < 30) return `${days}d`;
+  if (days < 30) return { n: String(days), unit: "d" };
   const months = Math.round(days / 30);
-  if (months < 12) return `${months}mo`;
-  return `${(days / 365).toFixed(1)}y`;
+  if (months < 12) return { n: String(months), unit: "mo" };
+  return { n: (days / 365).toFixed(1), unit: "y" };
+}
+
+export function formatInterval(ms: number): string {
+  const { n, unit } = intervalParts(ms);
+  return `${n}${unit}`;
+}
+
+/** Time until the card is due again for each rating, in milliseconds. */
+export function previewIntervalMs(row: CardRow, now: Date = new Date()): Record<ReviewRating, number> {
+  const preview = scheduler.repeat(rowToCard(row), now);
+  const ms = (due: Date) => due.getTime() - now.getTime();
+  return {
+    1: ms(preview[Rating.Again].card.due),
+    2: ms(preview[Rating.Hard].card.due),
+    3: ms(preview[Rating.Good].card.due),
+    4: ms(preview[Rating.Easy].card.due),
+  };
 }
 
 export function isCardMastered(row: Pick<CardRow, "state" | "stability" | "reps">): boolean {

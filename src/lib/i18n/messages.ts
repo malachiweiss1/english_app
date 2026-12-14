@@ -67,7 +67,9 @@ export const en = {
     lapses: "Lapses", edit: "Edit word", sentence: "Sentence", never: "Not yet reviewed", count: "{n} words",
   },
   review: {
-    title: "Flashcards", showAnswer: "Show answer", again: "Again", hard: "Hard", good: "Good", easy: "Easy",
+    title: "Flashcards", showAnswer: "Show answer", again: "Forgot", hard: "Barely", good: "Knew it", easy: "Too easy",
+    rateQuestion: "How well did you remember it?", rateHint: "Your answer decides when this word comes back.",
+    backIn: "back in {t}", unit: { m: "{n} min", m1: "1 min", h: "{n} h", h1: "1 hour", d: "{n} days", d1: "1 day", mo: "{n} months", mo1: "1 month", y: "{n} years" },
     typeAnswer: "Type your answer (optional)", check: "Check", correct: "Correct!", close: "Close — check the spelling",
     incorrect: "Not quite", done: "Session complete", doneHint: "You reviewed {n} cards.", nothingDue: "Nothing to review right now.",
     nothingDueHint: "New reviews will appear when they are due. Save more words while reading!",
@@ -206,7 +208,9 @@ export const he: Messages = {
     lapses: "שכחות", edit: "עריכת מילה", sentence: "משפט", never: "טרם נבחנה", count: "{n} מילים",
   },
   review: {
-    title: "כרטיסיות", showAnswer: "הצג תשובה", again: "שוב", hard: "קשה", good: "טוב", easy: "קל",
+    title: "כרטיסיות", showAnswer: "הצג תשובה", again: "שכחתי", hard: "בקושי", good: "ידעתי", easy: "קל מדי",
+    rateQuestion: "כמה טוב זכרת את המילה?", rateHint: "הבחירה קובעת מתי המילה תחזור אליך.",
+    backIn: "חוזרת בעוד {t}", unit: { m: "{n} דק׳", m1: "דקה", h: "{n} שע׳", h1: "שעה", d: "{n} ימים", d1: "יום", mo: "{n} חודשים", mo1: "חודש", y: "{n} שנים" },
     typeAnswer: "הקלד תשובה (לא חובה)", check: "בדוק", correct: "נכון!", close: "קרוב — בדוק את האיות",
     incorrect: "לא בדיוק", done: "הסשן הסתיים", doneHint: "חזרת על {n} כרטיסיות.", nothingDue: "אין מה לחזור כרגע.",
     nothingDueHint: "חזרות חדשות יופיעו כשיגיע זמנן. שמור עוד מילים בזמן הקריאה!",
