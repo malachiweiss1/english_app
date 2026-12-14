@@ -73,6 +73,11 @@ test.describe("vocabulary, spaced repetition, XP and goals", () => {
     await expect(page.getByTestId("today-xp")).toContainText(String(saved * 2 + (saved >= 5 ? 20 : 0)));
     // New cards are available for review.
     await expect(page.getByRole("link", { name: "Review now" })).toBeVisible();
+    // Each goal row opens its activity.
+    await expect(challenge.getByTestId("goal-new_words")).toHaveAttribute("href", /\/read\//);
+    await expect(challenge.getByTestId("goal-translations")).toHaveAttribute("href", "/practice/translation");
+    await challenge.getByTestId("goal-reviews").click();
+    await expect(page).toHaveURL(/\/vocabulary\/review$/);
   });
 
   test("editing and deleting a vocabulary entry", async ({ authed: page, user }) => {

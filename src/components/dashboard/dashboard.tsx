@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { BookOpen, CheckCircle2, Circle, Flame, Layers, Settings, Sparkles, Trophy } from "lucide-react";
+import { BookOpen, CheckCircle2, ChevronRight, Circle, Flame, Layers, Settings, Sparkles, Trophy } from "lucide-react";
 import { useDashboard, useSignedUrl } from "@/lib/data/hooks";
-import { summarizeGoals } from "@/lib/gamification";
+import { summarizeGoals, type GoalType } from "@/lib/gamification";
 import { useT } from "@/lib/i18n/context";
 import { cn } from "@/lib/utils";
 import { PageHeader } from "@/components/app/nav";
@@ -107,11 +107,18 @@ export function Dashboard() {
             {data.goals.map((g) => {
               const done = g.value >= g.target;
               return (
-                <li key={g.goal_type} className="flex items-center gap-3 text-sm">
-                  {done ? <CheckCircle2 className="size-5 shrink-0 text-success" aria-hidden="true" /> : <Circle className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />}
-                  <span className={cn("flex-1", done && "text-muted-foreground line-through")}>{t(`goals.${g.goal_type}`, { n: g.target })}</span>
-                  <span className="tabular-nums text-muted-foreground">{Math.min(g.value, g.target)}/{g.target}</span>
-                  <span className="w-12 text-end text-xs font-medium tabular-nums">+{g.xp_reward}</span>
+                <li key={g.goal_type}>
+                  <Link
+                    href={goalHref(g.goal_type, data.current_book?.id)}
+                    className="-mx-2 flex items-center gap-3 rounded-lg px-2 py-1.5 text-sm transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+                    data-testid={`goal-${g.goal_type}`}
+                  >
+                    {done ? <CheckCircle2 className="size-5 shrink-0 text-success" aria-hidden="true" /> : <Circle className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />}
+                    <span className={cn("flex-1", done && "text-muted-foreground line-through")}>{t(`goals.${g.goal_type}`, { n: g.target })}</span>
+                    <span className="tabular-nums text-muted-foreground">{Math.min(g.value, g.target)}/{g.target}</span>
+                    <span className="w-10 text-end text-xs font-medium tabular-nums">+{g.xp_reward}</span>
+                    <ChevronRight className="size-4 shrink-0 text-muted-foreground rtl:rotate-180" aria-hidden="true" />
+                  </Link>
                 </li>
               );
             })}
@@ -256,4 +263,21 @@ function ContinueReading({ book }: { book: NonNullable<ReturnType<typeof useDash
       </Card>
     </Link>
   );
+}
+
+/** Where each daily-challenge goal is completed. Reading and new words happen in the current book. */
+function goalHref(type: GoalType, bookId?: string): string {
+  switch (type) {
+    case "reading_minutes":
+    case "new_words":
+      return bookId ? `/read/${bookId}` : "/library";
+    case "reviews":
+      return "/vocabulary/review";
+    case "translations":
+      return "/practice/translation";
+    case "comprehension":
+      return "/practice/reading_comprehension";
+    case "exercises":
+      return "/practice";
+  }
 }
