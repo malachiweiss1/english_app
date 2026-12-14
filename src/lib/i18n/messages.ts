@@ -24,7 +24,7 @@ export const en = {
     recentAchievements: "Recent achievements", nothingDue: "All caught up",
   },
   goals: {
-    reading_minutes: "Read for {n} active minutes", new_words: "Learn {n} new words", reviews: "Review {n} words",
+    reading_words: "Read {n} words", reading_minutes: "Read for {n} active minutes", new_words: "Learn {n} new words", reviews: "Review {n} words",
     translations: "Translate {n} sentences", comprehension: "Answer {n} comprehension question(s)",
     exercises: "Complete {n} exercises",
   },
@@ -165,7 +165,7 @@ export const he: Messages = {
     recentAchievements: "הישגים אחרונים", nothingDue: "אין מה לחזור כרגע",
   },
   goals: {
-    reading_minutes: "קרא {n} דקות פעילות", new_words: "למד {n} מילים חדשות", reviews: "חזור על {n} מילים",
+    reading_words: "קרא {n} מילים", reading_minutes: "קרא {n} דקות פעילות", new_words: "למד {n} מילים חדשות", reviews: "חזור על {n} מילים",
     translations: "תרגם {n} משפטים", comprehension: "ענה על {n} שאלות הבנה", exercises: "השלם {n} תרגילים",
   },
   weekly: { xp: "XP", reading_minutes: "דקות קריאה", new_words: "מילים חדשות" },

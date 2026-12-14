@@ -32,12 +32,14 @@ test.describe("vocabulary, spaced repetition, XP and goals", () => {
     let reviewed = 0;
     while (reviewed < 4) {
       await expect(page.getByTestId("flashcard")).toBeVisible();
+      await expect(page.getByTestId("flashcard-answer")).toHaveCount(0); // the next question is shown
       await expect(page.getByTestId("choice")).toHaveCount(4);
       await page.locator('[data-testid="choice"][data-correct="true"]').click();
       await expect(page.getByTestId("flashcard-answer")).toBeVisible();
       await expect(page.getByTestId("choice-result")).toHaveText("Correct!");
       await page.getByTestId("next-card").click();
       reviewed++;
+      await expect(page.getByTestId("choice-result")).toHaveCount(0);
       // Cards rated Good on first sight come back within the learning steps; stop after 4 ratings.
       if (await page.getByText("Session complete").isVisible()) break;
     }
@@ -75,6 +77,8 @@ test.describe("vocabulary, spaced repetition, XP and goals", () => {
     await expect(page.getByTestId("today-xp")).toContainText(String(saved * 2 + (saved >= 5 ? 20 : 0)));
     // New cards are available for review.
     await expect(page.getByRole("link", { name: "Review now" })).toBeVisible();
+    await expect(challenge.getByTestId("goal-reading_words")).toContainText("Read 1,000 words");
+    await expect(challenge.getByTestId("goal-reading_words")).toContainText("0/1,000");
     // Each goal row opens its activity.
     await expect(challenge.getByTestId("goal-new_words")).toHaveAttribute("href", /\/read\//);
     await expect(challenge.getByTestId("goal-translations")).toHaveAttribute("href", "/practice/translation");

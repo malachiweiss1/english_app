@@ -127,14 +127,14 @@ isOneToOne: false
                   ]
                 },"daily_activity": {
                   Row: {
-                    "activity_date": string,"all_goals_completed": boolean,"comprehension": number,"exercises": number,"exercises_correct": number,"goals_completed": number,"new_words": number,"pages_read": number,"reading_seconds": number,"reviews": number,"reviews_correct": number,"translations": number,"updated_at": string,"user_id": string,"words_mastered": number,"xp_earned": number
+                    "activity_date": string,"all_goals_completed": boolean,"comprehension": number,"exercises": number,"exercises_correct": number,"goals_completed": number,"new_words": number,"pages_read": number,"reading_seconds": number,"reviews": number,"reviews_correct": number,"translations": number,"updated_at": string,"user_id": string,"words_mastered": number,"words_read": number,"xp_earned": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "activity_date": string,"all_goals_completed"?: boolean,"comprehension"?: number,"exercises"?: number,"exercises_correct"?: number,"goals_completed"?: number,"new_words"?: number,"pages_read"?: number,"reading_seconds"?: number,"reviews"?: number,"reviews_correct"?: number,"translations"?: number,"updated_at"?: string,"user_id": string,"words_mastered"?: number,"xp_earned"?: number
+                    "activity_date": string,"all_goals_completed"?: boolean,"comprehension"?: number,"exercises"?: number,"exercises_correct"?: number,"goals_completed"?: number,"new_words"?: number,"pages_read"?: number,"reading_seconds"?: number,"reviews"?: number,"reviews_correct"?: number,"translations"?: number,"updated_at"?: string,"user_id": string,"words_mastered"?: number,"words_read"?: number,"xp_earned"?: number
                   }
                   Update: {
-                    "activity_date"?: string,"all_goals_completed"?: boolean,"comprehension"?: number,"exercises"?: number,"exercises_correct"?: number,"goals_completed"?: number,"new_words"?: number,"pages_read"?: number,"reading_seconds"?: number,"reviews"?: number,"reviews_correct"?: number,"translations"?: number,"updated_at"?: string,"user_id"?: string,"words_mastered"?: number,"xp_earned"?: number
+                    "activity_date"?: string,"all_goals_completed"?: boolean,"comprehension"?: number,"exercises"?: number,"exercises_correct"?: number,"goals_completed"?: number,"new_words"?: number,"pages_read"?: number,"reading_seconds"?: number,"reviews"?: number,"reviews_correct"?: number,"translations"?: number,"updated_at"?: string,"user_id"?: string,"words_mastered"?: number,"words_read"?: number,"xp_earned"?: number
                   }
                   Relationships: [
                     
@@ -469,6 +469,9 @@ isOneToOne: false
                            },
 "rate_exercise_difficulty":
 { Args: { "p_exercise_id": string,"p_rating": string }; Returns: number
+                           },
+"record_words_read":
+{ Args: { "p_book_id": string,"p_words": number }; Returns: Json
                            },
 "reading_heartbeat":
 { Args: { "p_active_seconds": number,"p_book_id": string,"p_pages": number,"p_progress": number,"p_session_id": string }; Returns: Json

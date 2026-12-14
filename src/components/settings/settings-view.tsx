@@ -14,7 +14,7 @@ import { Card } from "@/components/ui/card";
 import { Input, Label, NativeSelect } from "@/components/ui/input";
 import { ErrorState, Progress, SegmentedControl, Skeleton, Spinner, Switch } from "@/components/ui/misc";
 
-const GOAL_TYPES = ["reading_minutes", "new_words", "reviews", "translations", "comprehension", "exercises"] as const;
+const GOAL_TYPES = ["reading_words", "reading_minutes", "new_words", "reviews", "translations", "comprehension", "exercises"] as const;
 
 function timezones(current: string): string[] {
   const list = typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : ["Asia/Jerusalem", "UTC"];
@@ -147,7 +147,7 @@ export function SettingsView() {
                   />
                   <p className="mb-2 text-sm">{t(`goals.${type}`, { n: current.target })}</p>
                   <div className="col-span-2 grid grid-cols-2 gap-3 sm:col-span-2">
-                    <NumberField id={`goal-${type}-target`} label={t("settings.target")} value={current.target} min={1} max={type === "reading_minutes" ? 240 : 200} onCommit={(v) => saveGoal.mutate({ ...current, target: v })} />
+                    <NumberField id={`goal-${type}-target`} label={t("settings.target")} value={current.target} min={1} max={type === "reading_words" ? 100000 : type === "reading_minutes" ? 240 : 200} onCommit={(v) => saveGoal.mutate({ ...current, target: v })} />
                     <NumberField id={`goal-${type}-xp`} label={t("settings.xpReward")} value={current.xp_reward} min={0} max={100} onCommit={(v) => saveGoal.mutate({ ...current, xp_reward: v })} />
                   </div>
                 </li>

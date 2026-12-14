@@ -23,7 +23,7 @@ describe("user bootstrap", () => {
     const goals = await asUser(alice, async (c) =>
       (await c.query("select goal_type, target, xp_reward from public.daily_goals order by sort_order")).rows);
     expect(goals).toEqual([
-      { goal_type: "reading_minutes", target: 10, xp_reward: 30 },
+      { goal_type: "reading_words", target: 1000, xp_reward: 30 },
       { goal_type: "new_words", target: 5, xp_reward: 20 },
       { goal_type: "reviews", target: 10, xp_reward: 20 },
       { goal_type: "translations", target: 5, xp_reward: 20 },
@@ -189,6 +189,9 @@ describe("reading time", () => {
   it("awards 1 XP per active minute and the reading goal at 10 minutes", async () => {
     const user = await createUser();
     const book = await insertBook(user);
+    // The minutes goal is optional now (off by default); switch it on for this test.
+    await pool.query("update public.daily_goals set is_active = false where user_id = $1", [user]);
+    await pool.query("insert into public.daily_goals (user_id, goal_type, target, xp_reward) values ($1, 'reading_minutes', 10, 30)", [user]);
     const session = randomUUID();
     let total = 0;
     for (let i = 0; i < 6; i++) {
@@ -204,6 +207,28 @@ describe("reading time", () => {
     expect(xp).toContainEqual({ source: "reading", s: 11 });
     expect(xp).toContainEqual({ source: "daily_goal", s: 30 });
     expect((await today(user)).pages_read).toBe(12);
+    await deleteUser(user);
+  });
+
+  it("counts words read towards the daily words goal, capped per call", async () => {
+    const user = await createUser();
+    const book = await insertBook(user);
+    const words = (n: number) => asUser(user, async (c) =>
+      (await c.query("select public.record_words_read($1, $2) as r", [book, n])).rows[0].r);
+    expect((await words(600)).today_words).toBe(600);
+    expect((await words(-50)).today_words).toBe(600);
+    const done = await words(500);
+    expect(done.today_words).toBe(1100);
+    expect(done.xp).toBe(30); // the 1,000-word goal
+    expect((await words(50_000)).today_words).toBe(11_100);
+    const xp = (await pool.query("select count(*)::int as n from public.xp_events where user_id = $1 and source_key like 'reading_words:%'", [user])).rows[0].n;
+    expect(xp).toBe(1);
+    const goal = await asUser(user, async (c) => (await c.query("select public.get_dashboard() as d")).rows[0].d.goals[0]);
+    expect(goal).toMatchObject({ goal_type: "reading_words", target: 1000, value: 11_100 });
+    // Another user's book is refused.
+    const other = await createUser();
+    await expect(asUser(other, (c) => c.query("select public.record_words_read($1, 10)", [book]))).rejects.toThrow(/book not found/);
+    await deleteUser(other);
     await deleteUser(user);
   });
 

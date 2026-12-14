@@ -111,6 +111,15 @@ test.describe("library, reader & contextual translation", () => {
       return rows[0] ? { section: rows[0].location.section, block: rows[0].location.block, char: rows[0].location.char, p: Number(rows[0].progress) > 0.33 } : null;
     }, { timeout: 10_000 }).toEqual({ section: 1, block, char, p: true });
 
+    // The words the mark moved past (all of chapter I and the words before the mark) count towards today's goal.
+    const expectedWords = (await page.getByTestId("reader-text").locator('[data-section="0"] span.w').count()) + 40;
+    await expect.poll(async () => (await db().query("select words_read from public.daily_activity where user_id = $1", [user.id])).rows[0]?.words_read, { timeout: 10_000 }).toBe(expectedWords);
+    // Marking the same word again, or an earlier one, adds nothing.
+    await longPress(page, second.locator("span.w").nth(10));
+    await longPress(page, target);
+    await page.waitForTimeout(1000);
+    expect((await db().query("select words_read from public.daily_activity where user_id = $1", [user.id])).rows[0].words_read).toBe(expectedWords);
+
     // Reopening (and another device with no local storage) lands on the yellow word.
     await page.reload();
     const marked = page.getByTestId("reader-text").locator("span.w.marked");

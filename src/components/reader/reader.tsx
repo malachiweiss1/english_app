@@ -10,6 +10,7 @@ import {
 import { toast } from "sonner";
 import { getBookFile, openBookDocument } from "@/lib/books";
 import { collectReadText } from "@/lib/books/passage";
+import { CHARS_PER_WORD, wordsBetween } from "@/lib/books/words";
 import { CHARS_PER_PAGE, fractionInSection, locateProgress, progressFor, type BookDocument, type Section } from "@/lib/books/types";
 import { queryKeys, requireUserId, useSettings, useUpdateSettings, useVocabularyIndex } from "@/lib/data/hooks";
 import { useT } from "@/lib/i18n/context";
@@ -108,6 +109,10 @@ export function Reader({ bookId }: { bookId: string }) {
   const counter = useRef<ActiveTimeCounter | null>(null);
   const maxPage = useRef<number | null>(null);
   const pendingPages = useRef(0);
+  /** Furthest mark of this visit; only moving past it counts towards the daily words goal. */
+  const reach = useRef<{ location: ReaderLocation; progress: number } | null>(null);
+  const pendingWords = useRef(0);
+  const flushRef = useRef<(() => Promise<void>) | null>(null);
   const press = useRef<{ x: number; y: number; timer: ReturnType<typeof setTimeout> } | null>(null);
   const suppressClick = useRef(false);
   /** Time of the reader's own scroll adjustments, which must not cancel a long press. */
@@ -427,8 +432,18 @@ export function Reader({ bookId }: { bookId: string }) {
   const saveMark = useCallback((location: ReaderLocation) => {
     if (!doc || !book) return;
     if (maxPage.current === null) maxPage.current = pageOf(locationRef.current, progressRef.current);
-    locationRef.current = location;
+    if (reach.current === null) reach.current = { location: locationRef.current, progress: progressRef.current };
     const p = progressFor(doc.weights, location.section, location.offset);
+    // Words the mark moved past: counted exactly from the loaded text, else estimated from progress.
+    const from = reach.current;
+    const exact = wordsBetween(from.location, location, (s) => loadedRef.current[s]?.blocks);
+    const words = exact ?? (p > from.progress ? Math.round(((p - from.progress) * Number(book.total_chars ?? 0)) / CHARS_PER_WORD) : 0);
+    if (words > 0) {
+      pendingWords.current += words;
+      reach.current = { location, progress: p };
+      void flushRef.current?.();
+    }
+    locationRef.current = location;
     progressRef.current = p;
     setProgress(p);
     setMarker(location);
@@ -465,10 +480,18 @@ export function Reader({ bookId }: { bookId: string }) {
       if (inFlight) return;
       const seconds = c.drainSeconds(Date.now());
       const pages = pendingPages.current;
-      if (seconds <= 0 && pages <= 0) return;
+      const words = pendingWords.current;
+      if (seconds <= 0 && pages <= 0 && words <= 0) return;
       inFlight = true;
       pendingPages.current = 0;
+      pendingWords.current = 0;
       try {
+        if (words > 0) {
+          const { error } = await supabase.rpc("record_words_read", { p_book_id: book!.id, p_words: words });
+          if (error) throw error;
+          queryClient.invalidateQueries({ queryKey: queryKeys.dashboard });
+        }
+        if (seconds <= 0 && pages <= 0) return;
         const { data, error } = await supabase.rpc("reading_heartbeat", {
           p_session_id: sessionId,
           p_book_id: book!.id,
@@ -485,8 +508,10 @@ export function Reader({ bookId }: { bookId: string }) {
         inFlight = false;
       }
     }
+    flushRef.current = flush;
     const interval = setInterval(() => void flush(), HEARTBEAT_MS);
     return () => {
+      flushRef.current = null;
       clearInterval(interval);
       void flush();
       for (const e of events) window.removeEventListener(e, interact);

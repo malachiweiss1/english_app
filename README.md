@@ -28,7 +28,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design. Known limitatio
 
 | Goal | Target | XP |
 |---|---|---|
-| Read actively | 10 minutes | 30 |
+| Read (words the "read up to here" mark moves past) | 1,000 words | 30 |
 | Learn new words | 5 | 20 |
 | Review words | 10 | 20 |
 | Translate sentences | 5 | 20 |

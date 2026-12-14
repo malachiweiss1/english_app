@@ -33,7 +33,7 @@ export function exerciseXp(score: number): number {
   return Math.max(1, Math.round(Math.min(100, Math.max(0, score)) / 10));
 }
 
-export type GoalType = "reading_minutes" | "new_words" | "reviews" | "translations" | "comprehension" | "exercises";
+export type GoalType = "reading_words" | "reading_minutes" | "new_words" | "reviews" | "translations" | "comprehension" | "exercises";
 
 export interface GoalProgress {
   goal_type: GoalType;
@@ -58,7 +58,7 @@ export function estimatedBand(level: number): string {
 }
 
 export const DEFAULT_GOALS: Omit<GoalProgress, "value">[] = [
-  { goal_type: "reading_minutes", target: 10, xp_reward: 30 },
+  { goal_type: "reading_words", target: 1000, xp_reward: 30 },
   { goal_type: "new_words", target: 5, xp_reward: 20 },
   { goal_type: "reviews", target: 10, xp_reward: 20 },
   { goal_type: "translations", target: 5, xp_reward: 20 },
