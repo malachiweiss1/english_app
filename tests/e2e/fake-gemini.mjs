@@ -47,6 +47,10 @@ function translation(userText) {
     ipa: "",
     forms: [],
     note: "",
+    word_family: words.length > 1 ? [] : [
+      { form: `${lemma}s`, label_he: "רבים", translation_he: he, kind: "inflection" },
+      { form: `${lemma}y`, label_he: "שם תואר", translation_he: `קשור ל${he}`, kind: "related" },
+    ],
   };
 }
 

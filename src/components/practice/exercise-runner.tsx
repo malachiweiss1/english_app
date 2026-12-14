@@ -9,6 +9,7 @@ import { apiFetch, queryKeys, useBooks } from "@/lib/data/hooks";
 import { getReadPassage } from "@/lib/books/passage";
 import { useT } from "@/lib/i18n/context";
 import { textDir } from "@/lib/text/direction";
+import { quoted } from "@/lib/text/quote";
 import { cn } from "@/lib/utils";
 import { PageHeader } from "@/components/app/nav";
 import { Button } from "@/components/ui/button";
@@ -356,7 +357,7 @@ function FeedbackView({ prompt, result, answer, awardsXp }: { prompt: ExercisePr
         <p><span className="text-sm text-muted-foreground">{t("practice.correctAnswer")}: </span><strong>{correctAnswer}</strong></p>
       )}
       {prompt.type === "reading_comprehension" && typeof sol.quote === "string" && sol.quote && (
-        <blockquote className="border-s-4 ps-3 font-serif italic text-muted-foreground">“{sol.quote}”</blockquote>
+        <blockquote className="border-s-4 ps-3 font-serif italic text-muted-foreground">{quoted(sol.quote)}</blockquote>
       )}
 
       {fb.corrected && fb.corrected.trim() !== answer.trim() && (

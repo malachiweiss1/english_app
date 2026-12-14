@@ -5,8 +5,7 @@ import { openBook, uploadFile, word } from "./helpers";
 async function saveWord(page: import("@playwright/test").Page, text: string, nth = 0) {
   await word(page, text, nth).click();
   const panel = page.getByTestId("translation-panel");
-  await panel.getByTestId("add-to-vocabulary").click();
-  await expect(panel.getByRole("button", { name: "Saved" })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Saved" })).toBeVisible(); // single words save automatically
   await page.getByTestId("translation-panel").getByRole("button", { name: "Close", exact: true }).click();
 }
 

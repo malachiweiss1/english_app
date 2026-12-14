@@ -4,6 +4,13 @@ import { z } from "zod";
 // Contextual translation
 // ---------------------------------------------------------------------------
 
+export const wordFamilyItem = z.object({
+  form: z.string().min(1).max(60).describe("The English form, e.g. 'ran', 'running', 'runner'"),
+  label_he: z.string().max(40).describe("Short Hebrew grammatical label, e.g. 'עבר', 'רבים', 'שם עצם'"),
+  translation_he: z.string().max(120).describe("Hebrew meaning of this form"),
+  kind: z.enum(["inflection", "related"]).describe("inflection = same word inflected; related = other word from the same root"),
+});
+
 export const translationSchema = z.object({
   phrase_type: z.enum(["word", "phrasal_verb", "idiom", "collocation", "phrase", "sentence"]),
   translation_he: z.string().min(1).max(500).describe("Hebrew translation that fits THIS context"),
@@ -16,8 +23,18 @@ export const translationSchema = z.object({
   ipa: z.string().max(100).describe("IPA pronunciation of the lemma, or empty string"),
   forms: z.array(z.string().max(60)).max(8).describe("Other inflected forms of the lemma"),
   note: z.string().max(400).describe("Short usage/grammar note (e.g. contraction, tense), or empty string"),
+  word_family: z.array(wordFamilyItem).max(12).describe("Inflections and related words of the lemma; empty for sentences"),
 });
 export type TranslationResult = z.infer<typeof translationSchema>;
+export type WordFamilyItem = z.infer<typeof wordFamilyItem>;
+
+export function parseWordFamily(value: unknown): WordFamilyItem[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item) => {
+    const parsed = wordFamilyItem.safeParse(item);
+    return parsed.success ? [parsed.data] : [];
+  });
+}
 
 // ---------------------------------------------------------------------------
 // Exercises

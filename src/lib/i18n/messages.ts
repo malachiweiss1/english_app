@@ -53,7 +53,7 @@ export const en = {
   },
   translate: {
     translating: "Translating…", lemma: "Dictionary form", pos: "Part of speech", definition: "Definition",
-    example: "Example", pronounce: "Pronounce", add: "Add to vocabulary", added: "Added to vocabulary",
+    example: "Example", pronounce: "Pronounce", add: "Add to vocabulary", added: "Added to vocabulary", remove: "Remove", removed: "Removed from vocabulary", wordFamily: "Word forms", inflections: "Forms of the word", related: "Same root",
     saved: "Saved", alternatives: "Also:", fallback: "AI unavailable — showing a meaning saved from another context.",
     unavailable: "Translation is unavailable right now.", note: "Note",
   },
@@ -192,7 +192,7 @@ export const he: Messages = {
   },
   translate: {
     translating: "מתרגם…", lemma: "צורת מילון", pos: "חלק דיבר", definition: "הגדרה",
-    example: "דוגמה", pronounce: "הגייה", add: "הוסף לאוצר המילים", added: "נוסף לאוצר המילים",
+    example: "דוגמה", pronounce: "הגייה", add: "הוסף לאוצר המילים", added: "נוסף לאוצר המילים", remove: "הסרה", removed: "הוסר מאוצר המילים", wordFamily: "הטיות ומילים מאותו שורש", inflections: "הטיות של המילה", related: "מאותו שורש",
     saved: "שמור", alternatives: "גם:", fallback: "ה-AI אינו זמין — מוצגת משמעות שנשמרה מהקשר אחר.",
     unavailable: "התרגום אינו זמין כרגע.", note: "הערה",
   },

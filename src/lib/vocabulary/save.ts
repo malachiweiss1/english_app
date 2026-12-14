@@ -25,31 +25,37 @@ export async function saveWord(input: SaveWordInput): Promise<{ vocabularyId: st
   const t = input.translation;
   const lemma = t.lemma.trim().slice(0, 200);
   const translation = t.translation_he.trim().slice(0, 500);
+  // The book sentence is stored once, as an occurrence ("Source"), not repeated as an example.
   const examples = t.example_en ? [{ en: t.example_en, he: t.example_he, source: "ai" }] : [];
-  if (input.sentence) examples.push({ en: input.sentence, he: "", source: "book" });
+  const family = (t.word_family ?? []).slice(0, 12);
+  const inflections = family.filter((f) => f.kind === "inflection").map((f) => f.form.toLowerCase());
 
   let vocabularyId: string;
   let created = true;
-  const { data, error } = await supabase
-    .from("vocabulary")
-    .insert({
-      user_id: userId,
-      word: input.surface.trim().slice(0, 200),
-      lemma,
-      part_of_speech: t.part_of_speech?.slice(0, 40) || null,
-      translation_he: translation,
-      definition_en: t.definition_en?.slice(0, 1000) || null,
-      ipa: t.ipa?.slice(0, 100) || null,
-      forms: [...new Set([input.surface.toLowerCase(), ...t.forms.map((f) => f.toLowerCase())])].slice(0, 12),
-      examples,
-      notes: t.note?.slice(0, 2000) || null,
-      is_phrase: t.phrase_type !== "word",
-      source_book_id: input.bookId ?? null,
-      source_sentence: input.sentence.slice(0, 2000) || null,
-      source_chapter: input.chapterLabel?.slice(0, 300) || null,
-    })
-    .select("id")
-    .single();
+  const row = {
+    user_id: userId,
+    word: input.surface.trim().slice(0, 200),
+    lemma,
+    part_of_speech: t.part_of_speech?.slice(0, 40) || null,
+    translation_he: translation,
+    definition_en: t.definition_en?.slice(0, 1000) || null,
+    ipa: t.ipa?.slice(0, 100) || null,
+    forms: [...new Set([input.surface.toLowerCase(), ...t.forms.map((f) => f.toLowerCase()), ...inflections])].slice(0, 20),
+    examples,
+    notes: t.note?.slice(0, 2000) || null,
+    is_phrase: t.phrase_type !== "word",
+    source_book_id: input.bookId ?? null,
+    source_sentence: input.sentence.slice(0, 2000) || null,
+    source_chapter: input.chapterLabel?.slice(0, 300) || null,
+    word_family: family as unknown as never,
+  };
+  let { data, error } = await supabase.from("vocabulary").insert(row).select("id").single();
+  if (error?.code === "PGRST204" && /word_family/.test(error.message)) {
+    // Database not migrated yet: save without the word family rather than failing.
+    const { word_family: _omit, ...withoutFamily } = row;
+    void _omit;
+    ({ data, error } = await supabase.from("vocabulary").insert(withoutFamily).select("id").single());
+  }
 
   if (error) {
     if (error.code !== "23505") throw error;
@@ -64,7 +70,7 @@ export async function saveWord(input: SaveWordInput): Promise<{ vocabularyId: st
     vocabularyId = existing.id;
     created = false;
   } else {
-    vocabularyId = data.id;
+    vocabularyId = data!.id;
   }
 
   if (input.sentence) {
@@ -79,4 +85,10 @@ export async function saveWord(input: SaveWordInput): Promise<{ vocabularyId: st
     });
   }
   return { vocabularyId, created };
+}
+
+/** Removes a saved word (its cards, reviews and occurrences go with it). */
+export async function removeWord(vocabularyId: string): Promise<void> {
+  const { error } = await getSupabaseBrowserClient().from("vocabulary").delete().eq("id", vocabularyId);
+  if (error) throw error;
 }

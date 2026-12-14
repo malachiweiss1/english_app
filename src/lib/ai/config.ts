@@ -35,4 +35,4 @@ export function getAiConfig(): AiConfig {
 }
 
 /** Bump when prompts change in a way that should invalidate cached translations. */
-export const TRANSLATION_PROMPT_VERSION = "t1";
+export const TRANSLATION_PROMPT_VERSION = "t2";

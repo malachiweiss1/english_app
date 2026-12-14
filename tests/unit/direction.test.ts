@@ -12,3 +12,19 @@ describe("textDir", () => {
     expect(textDir(undefined)).toBe("ltr");
   });
 });
+
+describe("quoted", () => {
+  it("adds quotes only when the sentence has none", async () => {
+    const { quoted } = await import("@/lib/text/quote");
+    expect(quoted("It is going to rain.")).toBe("“It is going to rain.”");
+    expect(quoted("“I’m sure,” he remarked.")).toBe("“I’m sure,” he remarked.");
+  });
+});
+
+describe("parseWordFamily", () => {
+  it("keeps valid entries and drops malformed ones", async () => {
+    const { parseWordFamily } = await import("@/lib/ai/schemas");
+    expect(parseWordFamily([{ form: "ran", label_he: "עבר", translation_he: "רץ", kind: "inflection" }, { form: "" }, "x"])).toHaveLength(1);
+    expect(parseWordFamily(null)).toEqual([]);
+  });
+});

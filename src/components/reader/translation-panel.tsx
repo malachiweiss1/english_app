@@ -1,18 +1,21 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BookmarkCheck, Check, Plus, Volume2, X } from "lucide-react";
+import { BookmarkCheck, Check, Plus, Trash2, Volume2, X } from "lucide-react";
 import { toast } from "sonner";
 import type { TranslationResult } from "@/lib/ai/schemas";
 import { apiFetch, ApiError, queryKeys } from "@/lib/data/hooks";
 import { useT } from "@/lib/i18n/context";
 import { canSpeak, speak } from "@/lib/reader/speech";
-import { saveWord } from "@/lib/vocabulary/save";
+import { removeWord, saveWord } from "@/lib/vocabulary/save";
+import { countWords } from "@/lib/text/tokenize";
 import { textDir } from "@/lib/text/direction";
+import { quoted } from "@/lib/text/quote";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Badge, Skeleton } from "@/components/ui/misc";
+import { WordFamily } from "@/components/vocabulary/word-family";
 
 export interface TranslationRequest {
   /** The exact text the reader selected. */
@@ -73,7 +76,14 @@ export function TranslationPanel({
     retry: (count, error) => !(error instanceof ApiError && error.status < 500) && count < 1,
   });
 
-  const save = useMutation({
+  const invalidateVocabulary = () => {
+    queryClient.invalidateQueries({ queryKey: queryKeys.vocabularyIndex });
+    queryClient.invalidateQueries({ queryKey: queryKeys.vocabulary });
+    queryClient.invalidateQueries({ queryKey: queryKeys.dashboard });
+  };
+
+  // Variables: { auto } — whether the save was automatic (read in onSuccess).
+  const save = useMutation<Awaited<ReturnType<typeof saveWord>>, Error, { auto: boolean }>({
     mutationFn: () =>
       saveWord({
         surface: request.surface,
@@ -83,12 +93,21 @@ export function TranslationPanel({
         chapterLabel: request.chapterLabel,
         location: request.location,
       }),
-    onSuccess: ({ vocabularyId }) => {
+    onSuccess: ({ vocabularyId }, { auto }) => {
       setSavedId(vocabularyId);
-      toast.success(t("translate.added"));
-      queryClient.invalidateQueries({ queryKey: queryKeys.vocabularyIndex });
-      queryClient.invalidateQueries({ queryKey: queryKeys.vocabulary });
-      queryClient.invalidateQueries({ queryKey: queryKeys.dashboard });
+      // Automatic saves are shown by the panel's own "Saved" state; no toast for every tap.
+      if (!auto) toast.success(t("translate.added"));
+      invalidateVocabulary();
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const remove = useMutation({
+    mutationFn: (id: string) => removeWord(id),
+    onSuccess: () => {
+      setSavedId(undefined);
+      toast(t("translate.removed"));
+      invalidateVocabulary();
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -105,6 +124,16 @@ export function TranslationPanel({
   // A saved word in a new sense (e.g. "bank" of a river vs. a bank account) can be saved again.
   const differentSense = Boolean(savedId && savedId === savedVocabularyId && savedSense && r && norm(savedSense) !== norm(r.translation_he));
   const showSaved = Boolean(savedId) && !differentSense;
+
+  // A single tapped word is saved automatically (once per selection); it can be removed again.
+  const singleWord = countWords(request.surface) === 1;
+  const autoSaved = useRef<string | null>(null);
+  const mutateSave = save.mutate;
+  useEffect(() => {
+    if (!r || isSentence || !singleWord || savedVocabularyId || autoSaved.current === resetKey) return;
+    autoSaved.current = resetKey;
+    mutateSave({ auto: true });
+  }, [r, isSentence, singleWord, savedVocabularyId, resetKey, mutateSave]);
 
   return (
     <section
@@ -168,8 +197,14 @@ export function TranslationPanel({
             )}
             {r.example_en && !isSentence && (
               <div dir="ltr" className="rounded-lg bg-muted/60 p-3 text-sm">
-                <p lang="en" className="italic">“{r.example_en}”</p>
+                <p lang="en" className="italic">{quoted(r.example_en)}</p>
                 {r.example_he && <p dir="rtl" lang="he" className="mt-1 text-muted-foreground">{r.example_he}</p>}
+              </div>
+            )}
+            {!isSentence && r.word_family?.length > 0 && (
+              <div>
+                <p className="mb-1 text-sm font-semibold">{t("translate.wordFamily")}</p>
+                <WordFamily items={r.word_family} />
               </div>
             )}
             {r.note && <p dir={textDir(r.note)} className="text-xs text-muted-foreground"><span className="font-medium">{t("translate.note")}: </span>{r.note}</p>}
@@ -177,11 +212,24 @@ export function TranslationPanel({
             {!isSentence && (
               <div className="pt-1">
                 {showSaved ? (
-                  <Button variant="secondary" className="w-full" disabled>
-                    <BookmarkCheck /> {t("translate.saved")}
-                  </Button>
+                  <div className="flex gap-2">
+                    <Button variant="secondary" className="flex-1" disabled>
+                      <BookmarkCheck /> {t("translate.saved")}
+                    </Button>
+                    <Button
+                      variant="outline"
+                      className="text-destructive"
+                      onClick={() => savedId && remove.mutate(savedId)}
+                      disabled={remove.isPending}
+                      data-testid="remove-from-vocabulary"
+                    >
+                      <Trash2 /> {t("translate.remove")}
+                    </Button>
+                  </div>
+                ) : save.isPending ? (
+                  <Button variant="secondary" className="w-full" disabled>{t("common.saving")}</Button>
                 ) : (
-                  <Button className="w-full" size="lg" onClick={() => save.mutate()} disabled={save.isPending} data-testid="add-to-vocabulary">
+                  <Button className="w-full" size="lg" onClick={() => save.mutate({ auto: false })} data-testid="add-to-vocabulary">
                     {save.isSuccess ? <Check /> : <Plus />} {t("translate.add")}
                   </Button>
                 )}

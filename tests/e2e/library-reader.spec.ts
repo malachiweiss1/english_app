@@ -24,11 +24,17 @@ test.describe("library, reader & contextual translation", () => {
     const panel = page.getByTestId("translation-panel");
     await expect(panel.getByTestId("translation-he")).toHaveText("גדה");
     expect(await aiCalls()).toBe(before + 1);
+    // A single tapped word is saved automatically, with its word forms.
+    await expect(panel.getByRole("button", { name: "Saved" })).toBeVisible();
+    await expect(panel.getByTestId("word-family")).toContainText("banks");
+    await expect(page.getByTestId("reader-text").locator("span.w.saved", { hasText: /^bank$/ }).first()).toBeVisible();
 
     // "bank" in the money sentence → financial meaning (context-aware cache key).
     await word(page, "bank", 1).click();
     await expect(panel.getByTestId("translation-he")).toHaveText("בנק");
     expect(await aiCalls()).toBe(before + 2);
+    // Already saved in another sense → not saved again automatically; it can be added separately.
+    await expect(panel.getByTestId("add-to-vocabulary")).toBeVisible();
 
     // Same word + same context again after a reload → served from the database cache, no AI call.
     await page.reload();
@@ -38,21 +44,23 @@ test.describe("library, reader & contextual translation", () => {
     const cache = await db().query("select count(*)::int as n from public.translation_cache where user_id = $1", [user.id]);
     expect(cache.rows[0].n).toBe(2);
 
-    // Save to vocabulary → every occurrence of the word is highlighted.
-    await panel.getByTestId("add-to-vocabulary").click();
+    // Saved once → every occurrence of the word is highlighted.
     await expect(panel.getByRole("button", { name: "Saved" })).toBeVisible();
-    await expect(page.getByTestId("reader-text").locator("span.w.saved", { hasText: /^bank$/ }).first()).toBeVisible();
-    const vocab = await db().query("select word, lemma, translation_he, source_sentence from public.vocabulary where user_id = $1", [user.id]);
+    const vocab = await db().query("select word, lemma, translation_he, source_sentence, examples, word_family from public.vocabulary where user_id = $1", [user.id]);
     expect(vocab.rows).toHaveLength(1);
     expect(vocab.rows[0]).toMatchObject({ lemma: "bank", translation_he: "גדה" });
+    // The book sentence is the source, not repeated as an example.
+    expect(vocab.rows[0].examples.map((e: { source: string }) => e.source)).toEqual(["ai"]);
+    expect(vocab.rows[0].word_family).toContainEqual(expect.objectContaining({ form: "banks", kind: "inflection" }));
     expect(vocab.rows[0].source_sentence).toContain("walked down to the bank");
     const cards = await db().query("select direction from public.vocabulary_cards where user_id = $1 order by direction", [user.id]);
     expect(cards.rows.map((r) => r.direction)).toEqual(["en_he", "he_en"]);
 
-    // The money sense is a different meaning → it can be added separately.
-    await word(page, "bank", 1).click();
-    await expect(panel.getByTestId("translation-he")).toHaveText("בנק");
+    // Removing it from the vocabulary.
+    await panel.getByTestId("remove-from-vocabulary").click();
     await expect(panel.getByTestId("add-to-vocabulary")).toBeVisible();
+    await expect.poll(async () => (await db().query("select 1 from public.vocabulary where user_id = $1", [user.id])).rowCount).toBe(0);
+    await expect(page.getByTestId("reader-text").locator("span.w.saved")).toHaveCount(0);
   });
 
   test("multi-word selection is translated as a phrase", async ({ authed: page }) => {

@@ -11,8 +11,7 @@ test.describe("AI quota exhaustion", () => {
     await word(page, "house").click(); // "The old house stands by the river."
     const panel = page.getByTestId("translation-panel");
     await expect(panel.getByTestId("translation-he")).toHaveText("בית");
-    await panel.getByTestId("add-to-vocabulary").click();
-    await expect(panel.getByRole("button", { name: "Saved" })).toBeVisible();
+    await expect(panel.getByRole("button", { name: "Saved" })).toBeVisible(); // saved automatically
     await page.getByTestId("translation-panel").getByRole("button", { name: "Close", exact: true }).click();
 
     await setAiMode("quota");

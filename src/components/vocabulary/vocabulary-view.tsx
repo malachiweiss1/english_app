@@ -9,12 +9,15 @@ import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { queryKeys, useDashboard } from "@/lib/data/hooks";
 import { useT } from "@/lib/i18n/context";
 import { canSpeak, speak } from "@/lib/reader/speech";
+import { parseWordFamily } from "@/lib/ai/schemas";
+import { quoted } from "@/lib/text/quote";
 import { cn } from "@/lib/utils";
 import { PageHeader } from "@/components/app/nav";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input, Label, Textarea } from "@/components/ui/input";
 import { Badge, EmptyState, ErrorState, Progress, Skeleton } from "@/components/ui/misc";
+import { WordFamily } from "./word-family";
 
 const STATUSES = ["all", "new", "learning", "reviewing", "mastered"] as const;
 type StatusFilter = (typeof STATUSES)[number];
@@ -180,7 +183,11 @@ function VocabularyDetail({ id, onClose }: { id: string; onClose: () => void }) 
 
   const cards = data?.vocabulary_cards ?? [];
   const nextDue = cards.filter((c) => c.state !== 0).map((c) => new Date(c.due).getTime()).sort((a, b) => a - b)[0];
-  const examples = (Array.isArray(data?.examples) ? data.examples : []) as { en?: string; he?: string }[];
+  // Book sentences are listed under "Source"; older entries also stored them as examples.
+  const sources = new Set((data?.vocabulary_occurrences ?? []).map((o) => o.sentence.trim()));
+  const examples = ((Array.isArray(data?.examples) ? data.examples : []) as { en?: string; he?: string; source?: string }[])
+    .filter((ex) => ex.en && ex.source !== "book" && !sources.has(ex.en.trim()));
+  const family = parseWordFamily(data?.word_family);
   const dateFmt = new Intl.DateTimeFormat(locale === "he" ? "he-IL" : "en-GB", { dateStyle: "medium" });
   const set = (k: keyof NonNullable<typeof form>) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setDraft({ ...form!, [k]: e.target.value });
 
@@ -220,6 +227,12 @@ function VocabularyDetail({ id, onClose }: { id: string; onClose: () => void }) 
               </DialogFooter>
             </form>
 
+            {family.length > 0 && (
+              <section>
+                <h3 className="mb-1 text-sm font-semibold">{t("translate.wordFamily")}</h3>
+                <WordFamily items={family} />
+              </section>
+            )}
             {examples.length > 0 && (
               <section>
                 <h3 className="mb-1 text-sm font-semibold">{t("vocabulary.examples")}</h3>
@@ -236,7 +249,7 @@ function VocabularyDetail({ id, onClose }: { id: string; onClose: () => void }) 
                 <ul className="space-y-1.5 text-sm">
                   {data.vocabulary_occurrences.map((o) => (
                     <li key={o.id} className="rounded-md border p-2">
-                      <p dir="ltr" lang="en" className="italic">“{o.sentence}”</p>
+                      <p dir="ltr" lang="en" className="italic">{quoted(o.sentence)}</p>
                       <p className="mt-1 text-xs text-muted-foreground" dir="auto">
                         {[o.books?.title, o.chapter_label, dateFmt.format(new Date(o.created_at))].filter(Boolean).join(" · ")}
                       </p>
