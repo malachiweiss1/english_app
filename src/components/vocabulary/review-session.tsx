@@ -23,11 +23,11 @@ interface ReviewCard extends CardRow {
   direction: "en_he" | "he_en";
   vocabulary: {
     id: string; word: string; lemma: string; translation_he: string; definition_en: string | null;
-    part_of_speech: string | null; source_sentence: string | null; examples: unknown; ipa: string | null; word_family?: unknown;
+    part_of_speech: string | null; source_sentence: string | null; examples: unknown; word_family?: unknown;
   };
 }
 
-const CARD_FIELDS = "id, direction, due, stability, difficulty, elapsed_days, scheduled_days, learning_steps, reps, lapses, state, last_review, vocabulary(id, word, lemma, translation_he, definition_en, part_of_speech, source_sentence, examples, ipa, word_family)";
+const CARD_FIELDS = "id, direction, due, stability, difficulty, elapsed_days, scheduled_days, learning_steps, reps, lapses, state, last_review, vocabulary(id, word, lemma, translation_he, definition_en, part_of_speech, source_sentence, examples, word_family)";
 
 /** Interleaves new cards between due cards so a session does not start with only new words. */
 function interleave<T>(due: T[], fresh: T[]): T[] {
@@ -256,7 +256,6 @@ export function ReviewSession() {
                   {canSpeak() && <button type="button" aria-label={t("translate.pronounce")} onClick={() => speak(v.lemma)} className="rounded-full p-1 text-muted-foreground hover:bg-accent"><Volume2 className="size-4" /></button>}
                 </p>
               )}
-              {v.ipa && <p className="font-mono text-xs text-muted-foreground" dir="ltr">/{v.ipa.replace(/^\/|\/$/g, "")}/</p>}
               {v.definition_en && <p dir="ltr" className="text-sm">{v.definition_en}</p>}
               {!enFront && v.source_sentence && <p dir="ltr" lang="en" className="text-sm italic text-muted-foreground">{highlight(v.source_sentence, v.word)}</p>}
               {examples[0]?.en && examples[0].en !== v.source_sentence && <p dir="ltr" lang="en" className="text-sm text-muted-foreground">{quoted(examples[0].en)}</p>}

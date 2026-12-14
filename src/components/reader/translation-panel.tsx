@@ -163,7 +163,6 @@ export function TranslationPanel({
           {r && !isSentence && (
             <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
               {r.lemma.toLowerCase() !== request.surface.toLowerCase() && <span><span className="sr-only">{t("translate.lemma")}: </span>{r.lemma}</span>}
-              {r.ipa && <span className="font-mono text-xs">/{r.ipa.replace(/^\/|\/$/g, "")}/</span>}
               {r.part_of_speech && <Badge variant="secondary">{r.part_of_speech}</Badge>}
             </p>
           )}
