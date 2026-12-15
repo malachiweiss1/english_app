@@ -33,10 +33,10 @@ Rules:
 - definition_en: one short learner-friendly definition of this sense. example_en: a NEW simple sentence (do not copy the book).
 - word_family (single words and phrasal verbs only; [] for sentences): the forms a learner should know, each with a Hebrew label, Hebrew meaning and its own example.
   Verbs: base, 3rd person ("goes"), past, past participle, -ing. Nouns: plural (and irregular forms). Adjectives: comparative, superlative.
-  Then up to 4 common related words from the same root (kind "related"), e.g. happy -> happiness, unhappy, happily. Skip forms identical to another entry.
+  Then up to 2 common related words from the same root (kind "related"), e.g. happy -> happiness, unhappy, happily. Skip forms identical to another entry.
   label_he must be grammatically correct for the form: "beams" as a verb is "הווה, גוף שלישי יחיד" (not "יחיד"), as a noun "רבים"; "beamed" is "עבר (V2)"; past participle "V3"; "-ing" form "צורת ing". If the base form is both a noun and a verb, say so: "פועל / שם עצם".
   translation_he is the meaning of THAT form (plural noun -> Hebrew plural; past verb -> Hebrew past).
-  example_en: one short, everyday sentence (max ~12 words) using exactly that form, different for each form and not copied from the book; example_he: its natural Hebrew translation.
+  example_en: one short, everyday sentence (max ~8 words) using exactly that form, different for each form and not copied from the book; example_he: its natural Hebrew translation.
 - key_words (only when the selection has 2 or more words; [] for a single word): the words or expressions of the selection that would stop an intermediate learner (about B1-B2) from understanding it: less common words, phrasal verbs, idioms, words used in an unusual sense. Up to 6, in the order they appear. Never include basic words a learner already knows: pronouns, articles, auxiliaries and forms of be/have/do, simple prepositions and conjunctions, numbers, names of people or places, or very common words (go, say, man, good, house, then...). word is copied exactly as written in the selection; translation_he is its meaning in this sentence. [] when every word is easy.
 - Hebrew text must be in Hebrew script without nikud, except where needed for clarity. Hebrew fields contain only Hebrew letters (and English words in Latin letters when quoting English); never Russian/Cyrillic, Arabic, Greek or any other script.
 - Use only real, standard Hebrew words a native speaker would write; never invent, transliterate or garble words. Translate time expressions naturally ("this evening" = "הערב", "late this evening" = "מאוחר יותר הערב").
@@ -123,6 +123,8 @@ export async function translateInContext(
       deps,
       // Phrases and sentences are harder to translate well; so is a translation the reader rejected.
       preferStrong: input.retry || countWords(selection) > 1,
+      // The reader is waiting for this answer.
+      interactive: true,
     };
     let { data, model } = await generateStructured({ ...request, messages: [first] });
     // Foreign letters in the Hebrew, or a long selection cut down to one expression: ask once more.

@@ -14,6 +14,11 @@ export interface GeminiRequest {
   jsonSchema?: Record<string, unknown>;
   temperature?: number;
   maxOutputTokens?: number;
+  /**
+   * Interactive requests (the reader is waiting): a timed-out request is not repeated,
+   * and a rate limit is waited out only when it is very short.
+   */
+  interactive?: boolean;
 }
 
 export interface GeminiResult {
@@ -75,9 +80,26 @@ export function sanitizeSchema(schema: unknown): unknown {
   return out;
 }
 
-function supportsThinkingBudget(model: string) {
-  return /gemini-2\.5/.test(model);
+type ThinkingConfig = Record<string, unknown> | undefined;
+
+/**
+ * The fastest thinking setting each model accepts, best first. "Thinking" makes answers
+ * much slower (tens of seconds) and is not needed for dictionary-style answers.
+ * Gemini 2.5 takes a token budget; Gemini 3 and the "-latest" aliases take a level.
+ */
+export function thinkingOptions(model: string): ThinkingConfig[] {
+  const m = model.toLowerCase();
+  if (/gemma/.test(m)) return [undefined];
+  if (/gemini-2\.5-pro/.test(m)) return [{ thinkingBudget: 128 }, undefined];
+  if (/gemini-2\.5/.test(m)) return [{ thinkingBudget: 0 }, undefined];
+  if (/gemini-(1|2\.0)/.test(m)) return [undefined];
+  if (/flash/.test(m)) return [{ thinkingLevel: "minimal" }, { thinkingLevel: "low" }, { thinkingBudget: 0 }, undefined];
+  if (/pro/.test(m)) return [{ thinkingLevel: "low" }, { thinkingBudget: 128 }, undefined];
+  return [{ thinkingLevel: "low" }, { thinkingBudget: 0 }, undefined];
 }
+
+/** Per model: which of its thinking options the API accepted (so a rejected one is not sent again). */
+const thinkingChoice = new Map<string, number>();
 
 export async function callGemini(config: AiConfig, request: GeminiRequest, deps: GeminiDeps = {}): Promise<GeminiResult> {
   if (!config.apiKey) throw new AiError("not_configured", "GEMINI_API_KEY is not configured on the server.");
@@ -85,6 +107,7 @@ export async function callGemini(config: AiConfig, request: GeminiRequest, deps:
   const sleep = deps.sleep ?? defaultSleep;
   let useSchema = Boolean(request.jsonSchema);
   let attempts = 0;
+  const thinking = thinkingOptions(config.model);
 
   for (let attempt = 0; ; attempt++) {
     attempts++;
@@ -96,7 +119,8 @@ export async function callGemini(config: AiConfig, request: GeminiRequest, deps:
       generationConfig.responseMimeType = "application/json";
       if (useSchema) generationConfig.responseJsonSchema = sanitizeSchema(request.jsonSchema);
     }
-    if (supportsThinkingBudget(config.model)) generationConfig.thinkingConfig = { thinkingBudget: 0 };
+    const thinkingIndex = Math.min(thinkingChoice.get(config.model) ?? 0, thinking.length - 1);
+    if (thinking[thinkingIndex]) generationConfig.thinkingConfig = thinking[thinkingIndex];
 
     const body = {
       systemInstruction: { parts: [{ text: request.system }] },
@@ -119,7 +143,8 @@ export async function callGemini(config: AiConfig, request: GeminiRequest, deps:
       clearTimeout(timer);
       const aborted = error instanceof Error && error.name === "AbortError";
       await deps.onAttempt?.({ status: "error", latencyMs: Date.now() - started, errorMessage: aborted ? "timeout" : String(error) });
-      if (attempt < config.maxRetries) {
+      // A slow model is not asked again while the reader waits: it would only double the wait.
+      if (attempt < config.maxRetries && !(aborted && request.interactive)) {
         await sleep(1000 * 2 ** attempt);
         continue;
       }
@@ -163,7 +188,7 @@ export async function callGemini(config: AiConfig, request: GeminiRequest, deps:
       const retryAfter = parseRetryDelay(details);
       await deps.onAttempt?.({ status: daily ? "quota_exceeded" : "rate_limited", latencyMs, errorMessage: message });
       if (daily) throw new AiError("quota_exceeded", "The free Gemini quota for today is exhausted. It resets at midnight Pacific time.");
-      if (attempt < config.maxRetries && (retryAfter ?? 2) <= 12) {
+      if (attempt < config.maxRetries && (retryAfter ?? 2) <= (request.interactive ? 3 : 12)) {
         await sleep((retryAfter ?? 2 * 2 ** attempt) * 1000);
         continue;
       }
@@ -172,6 +197,11 @@ export async function callGemini(config: AiConfig, request: GeminiRequest, deps:
 
     await deps.onAttempt?.({ status: "error", latencyMs, errorMessage: message });
 
+    if (response.status === 400 && /thinking/i.test(message) && thinkingIndex < thinking.length - 1) {
+      // This model does not take that thinking setting: use the next one from now on.
+      thinkingChoice.set(config.model, thinkingIndex + 1);
+      continue;
+    }
     if (response.status === 400 && useSchema && /schema|responseJsonSchema|response_json_schema/i.test(message)) {
       // Older models may not accept JSON Schema output; retry in plain JSON mode.
       useSchema = false;

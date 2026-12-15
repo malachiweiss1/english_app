@@ -89,8 +89,21 @@ export function TranslationPanel({
     initialData: () => recallTranslation<TranslateResponse["result"]>(request.surface, request.sentence),
     staleTime: Infinity,
     gcTime: 30 * 60_000,
-    retry: (count, error) => !(error instanceof ApiError && error.status < 500) && count < 1,
+    // Only a dropped connection is repeated; a slow or failed AI answer is not (it would double the wait).
+    retry: (count, error) => error instanceof ApiError && error.code === "network" && count < 1,
   });
+
+  // A long wait says so, rather than looking stuck.
+  const [slow, setSlow] = useState(false);
+  const loading = query.isLoading;
+  useEffect(() => {
+    if (!loading) return;
+    const timer = setTimeout(() => setSlow(true), 6000);
+    return () => {
+      clearTimeout(timer);
+      setSlow(false);
+    };
+  }, [loading, resetKey]);
 
   const invalidateVocabulary = () => {
     queryClient.invalidateQueries({ queryKey: queryKeys.vocabularyIndex });
@@ -208,6 +221,7 @@ export function TranslationPanel({
             <Skeleton className="h-7 w-2/3" />
             <Skeleton className="h-4 w-full" />
             <Skeleton className="h-4 w-4/5" />
+            {slow && <p className="pt-1 text-xs text-muted-foreground" data-testid="translate-slow">{t("translate.slow")}</p>}
           </div>
         )}
 

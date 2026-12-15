@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { callGemini, parseModelJson, sanitizeSchema } from "@/lib/ai/gemini";
+import { callGemini, parseModelJson, sanitizeSchema, thinkingOptions } from "@/lib/ai/gemini";
 import { generateStructured, getAiStatus, type UsageEntry, type UsageStore } from "@/lib/ai/generate";
 import { AiError } from "@/lib/ai/errors";
 import type { AiConfig } from "@/lib/ai/config";
@@ -99,6 +99,56 @@ describe("callGemini", () => {
     const secondBody = JSON.parse((fetchMock.mock.calls[1] as [string, RequestInit])[1].body as string);
     expect(secondBody.generationConfig.responseJsonSchema).toBeUndefined();
     expect(secondBody.generationConfig.responseMimeType).toBe("application/json");
+  });
+});
+
+describe("thinking (speed)", () => {
+  const bodyOf = (fetchMock: ReturnType<typeof vi.fn>, i: number) => JSON.parse((fetchMock.mock.calls[i] as [string, RequestInit])[1].body as string);
+
+  it("turns thinking off or to its minimum for every model family", () => {
+    expect(thinkingOptions("gemini-2.5-flash-lite")[0]).toEqual({ thinkingBudget: 0 });
+    expect(thinkingOptions("gemini-2.5-pro")[0]).toEqual({ thinkingBudget: 128 });
+    expect(thinkingOptions("gemini-flash-latest")[0]).toEqual({ thinkingLevel: "minimal" });
+    expect(thinkingOptions("gemini-3-flash-preview")[0]).toEqual({ thinkingLevel: "minimal" });
+    expect(thinkingOptions("gemini-3-pro-preview")[0]).toEqual({ thinkingLevel: "low" });
+    expect(thinkingOptions("gemma-3-27b-it")).toEqual([undefined]);
+  });
+
+  it("moves to the next thinking setting when a model rejects one, and remembers it", async () => {
+    const model = { ...config, model: "gemini-flash-latest" };
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: { message: "Thinking level MINIMAL is not supported for this model." } }), { status: 400 }))
+      .mockImplementation(async () => ok({ answer: "x" }));
+    await callGemini(model, { system: "", messages: [] }, { fetch: fetchMock, sleep: noSleep });
+    expect(bodyOf(fetchMock, 0).generationConfig.thinkingConfig).toEqual({ thinkingLevel: "minimal" });
+    expect(bodyOf(fetchMock, 1).generationConfig.thinkingConfig).toEqual({ thinkingLevel: "low" });
+    await callGemini(model, { system: "", messages: [] }, { fetch: fetchMock, sleep: noSleep });
+    expect(bodyOf(fetchMock, 2).generationConfig.thinkingConfig).toEqual({ thinkingLevel: "low" });
+  });
+
+  it("does not repeat a timed-out request while the reader waits", async () => {
+    const timeout = vi.fn(async () => { throw Object.assign(new Error("aborted"), { name: "AbortError" }); });
+    await expect(callGemini(config, { system: "", messages: [], interactive: true }, { fetch: timeout, sleep: noSleep })).rejects.toMatchObject({ code: "timeout" });
+    expect(timeout).toHaveBeenCalledTimes(1);
+    const background = vi.fn(async () => { throw Object.assign(new Error("aborted"), { name: "AbortError" }); });
+    await expect(callGemini(config, { system: "", messages: [] }, { fetch: background, sleep: noSleep })).rejects.toMatchObject({ code: "timeout" });
+    expect(background).toHaveBeenCalledTimes(3);
+  });
+
+  it("switches from a slow strong model to the main model at once", async () => {
+    const { store } = memoryStore({ minute: 0 });
+    const urls: string[] = [];
+    const fetchMock = vi.fn(async (url: string | URL | Request) => {
+      urls.push(String(url));
+      if (String(url).includes("gemini-strong")) throw Object.assign(new Error("aborted"), { name: "AbortError" });
+      return ok({ answer: "ok" });
+    });
+    const result = await generateStructured({
+      feature: "translate", system: "s", messages: [], schema, store, config: { ...config, requestsPerMinute: 10, strongModel: "gemini-strong" },
+      preferStrong: true, interactive: true, deps: { fetch: fetchMock, sleep: noSleep },
+    });
+    expect(result.model).toBe("gemini-test");
+    expect(urls.filter((u) => u.includes("gemini-strong"))).toHaveLength(1);
   });
 });
 

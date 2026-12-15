@@ -40,7 +40,15 @@ export interface GenerateOptions<T> {
   deps?: GeminiDeps;
   /** Try the configured strong model first (falls back to the main model). */
   preferStrong?: boolean;
+  /**
+   * Someone is waiting for the answer (e.g. a word tapped in the reader): shorter time
+   * limits, no repeat of a timed-out request, and a quick switch away from a slow strong model.
+   */
+  interactive?: boolean;
 }
+
+/** Time limits for interactive requests: the strong model gets less time, then the main model answers. */
+export const INTERACTIVE_TIMEOUT_MS = { strong: 15000, main: 20000 };
 
 export interface AiStatus {
   configured: boolean;
@@ -91,14 +99,21 @@ export async function generateStructured<T>(options: GenerateOptions<T>): Promis
   if (options.preferStrong && config.strongModel && config.strongModel !== config.model && config.apiKey) {
     if (!(await options.store.quotaExhaustedToday(config.strongModel))) {
       try {
-        return await generateWith({ ...options, config: { ...config, model: config.strongModel } });
+        const strong = { ...config, model: config.strongModel };
+        return await generateWith({
+          ...options,
+          config: options.interactive ? { ...strong, timeoutMs: Math.min(config.timeoutMs, INTERACTIVE_TIMEOUT_MS.strong), maxRetries: 0 } : strong,
+        });
       } catch (error) {
         if (!(error instanceof AiError) || !STRONG_FALLBACK_CODES.has(error.code)) throw error;
         // Only free-tier models are ever used: fall back to the main free model, never to a paid one.
       }
     }
   }
-  return generateWith({ ...options, config });
+  return generateWith({
+    ...options,
+    config: options.interactive ? { ...config, timeoutMs: Math.min(config.timeoutMs, INTERACTIVE_TIMEOUT_MS.main) } : config,
+  });
 }
 
 async function generateWith<T>(options: GenerateOptions<T> & { config: AiConfig }): Promise<{ data: T; model: string }> {
@@ -128,6 +143,7 @@ async function generateWith<T>(options: GenerateOptions<T> & { config: AiConfig 
         jsonSchema,
         temperature: options.temperature,
         maxOutputTokens: options.maxOutputTokens,
+        interactive: options.interactive,
       },
       { ...options.deps, onAttempt },
     );
