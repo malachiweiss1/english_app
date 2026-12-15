@@ -18,6 +18,8 @@ import { ActiveTimeCounter } from "@/lib/reader/active-time";
 import { getDeviceId, parseLocation, pickLatestPosition, readLocalPosition, writeLocalPosition, type ReaderLocation, type StoredPosition } from "@/lib/reader/position";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { buildVocabularyMatcher } from "@/lib/text/lemma";
+import { countWords } from "@/lib/text/tokenize";
+import { addPassage, listPassages, passageAt, passageKeysBySection, removePassage, type Passage } from "@/lib/reader/translated-passages";
 import { extractSentence } from "@/lib/text/sentence";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -82,11 +84,15 @@ export function Reader({ bookId }: { bookId: string }) {
   const [viewSection, setViewSection] = useState(0);
   /** The learner's explicit "read up to here" mark. Only this drives progress. */
   const [marker, setMarker] = useState<ReaderLocation | null>(null);
-  const [request, setRequest] = useState<(TranslationRequest & { vocabId?: string }) | null>(null);
+  /** range: the paragraph text it covers (text mode), so translated passages stay highlighted. */
+  const [request, setRequest] = useState<(TranslationRequest & { vocabId?: string; range?: ActiveRange }) | null>(null);
   const [active, setActive] = useState<ActiveRange | null>(null);
+  const [passages, setPassages] = useState<Passage[]>([]);
+  const [passagesBook, setPassagesBook] = useState<string | null>(null);
+  const passageKeys = useMemo(() => passageKeysBySection(passages), [passages]);
   const [anchor, setAnchor] = useState<ActiveRange | null>(null);
   const [phraseMode, setPhraseMode] = useState(false);
-  const [selectionHit, setSelectionHit] = useState<{ request: TranslationRequest; top: number; left: number } | null>(null);
+  const [selectionHit, setSelectionHit] = useState<{ request: TranslationRequest & { range?: ActiveRange }; top: number; left: number } | null>(null);
   const [dialog, setDialog] = useState<null | "toc" | "bookmarks" | "settings" | "recap">(null);
   /** On returning to a book, offer a recap of the pages before the mark. */
   const [recapOffer, setRecapOffer] = useState(false);
@@ -126,6 +132,11 @@ export function Reader({ bookId }: { bookId: string }) {
   const pdfDoc = (doc as (BookDocument & { pdf?: import("pdfjs-dist").PDFDocumentProxy }) | null)?.pdf;
   // Every mounted section has its text (layout mode draws straight from the PDF).
   const indices = win ? Array.from({ length: win.last - win.first + 1 }, (_, i) => win.first + i) : [];
+  // Translated passages of this book, kept on the device (render-phase load).
+  if (book && passagesBook !== book.id && typeof window !== "undefined") {
+    setPassagesBook(book.id);
+    setPassages(listPassages(book.id));
+  }
   const ready = !!(doc && win && prefs && (mode === "layout" ? pdfDoc : indices.every((i) => loaded[i])));
 
   // Initialise reader preferences from the synced settings (render-phase update, runs once).
@@ -679,10 +690,21 @@ export function Reader({ bookId }: { bookId: string }) {
       const req = buildRequest(sec, b, start, end);
       setAnchor(null);
       if (req) {
-        setActive({ section: sec, block: b, start, end });
-        setRequest(req);
+        const range = { section: sec, block: b, start, end };
+        setActive(range);
+        setRequest({ ...req, range });
       }
       return;
+    }
+    // A tap inside a translated passage reopens the whole passage (from memory, no AI call).
+    const passage = passageAt(passages, sec, b, s);
+    if (passage) {
+      const req = buildRequest(sec, b, passage.start, passage.end);
+      if (req) {
+        setActive(passage);
+        setRequest({ ...req, range: passage });
+        return;
+      }
     }
     const req = buildRequest(sec, b, s, e);
     if (req) {
@@ -703,7 +725,7 @@ export function Reader({ bookId }: { bookId: string }) {
       const startBlock = (range.startContainer.parentElement ?? (range.startContainer as HTMLElement)).closest<HTMLElement>("[data-block]");
       const endBlock = (range.endContainer.parentElement ?? (range.endContainer as HTMLElement)).closest<HTMLElement>("[data-block]");
       const sec = Number(startBlock?.closest<HTMLElement>("[data-section]")?.dataset.section ?? viewSection);
-      let req: TranslationRequest;
+      let req: TranslationRequest & { range?: ActiveRange };
       if (startBlock && startBlock === endBlock) {
         const b = Number(startBlock.dataset.block);
         const pre = document.createRange();
@@ -711,8 +733,15 @@ export function Reader({ bookId }: { bookId: string }) {
         pre.setEnd(range.startContainer, range.startOffset);
         const start = pre.toString().length;
         const end = start + range.toString().length;
-        req = buildRequest(sec, b, start, end) ?? { surface: text, sentence: text };
+        const built = buildRequest(sec, b, start, end);
+        req = built ?? { surface: text, sentence: text };
         req.surface = req.surface.trim() || text;
+        if (built) {
+          // Trim the range to the selected words so the highlight matches them exactly.
+          const raw = loaded[sec]?.blocks[b]?.text.slice(start, end) ?? "";
+          const lead = raw.length - raw.trimStart().length;
+          req.range = { section: sec, block: b, start: start + lead, end: start + lead + raw.trim().length };
+        }
       } else {
         req = { surface: text.slice(0, 600), sentence: text.slice(0, 1200), chapterLabel: chapterLabelFor(sec), location: { section: sec } };
       }
@@ -910,6 +939,7 @@ export function Reader({ bookId }: { bookId: string }) {
                         active={request && active?.section === i ? active : null}
                         anchor={anchor?.section === i ? anchor : null}
                         marked={marker?.section === i && marker.char !== undefined ? { block: marker.block, char: marker.char } : null}
+                        passages={passageKeys.get(i)}
                       />
                     ) : (
                       <div className="flex flex-col items-center gap-2 py-8 text-center text-sm text-[var(--reader-muted)]">
@@ -1015,6 +1045,17 @@ export function Reader({ bookId }: { bookId: string }) {
           bookId={book?.id}
           savedVocabularyId={request.vocabId}
           savedSense={request.vocabId ? vocabIndex?.find((v) => v.id === request.vocabId)?.translation_he : undefined}
+          highlighted={!!request.range && !!passageAt(passages, request.range.section, request.range.block, request.range.start)}
+          onTranslated={() => {
+            // Phrases and sentences stay highlighted, like saved words.
+            const r = request.range;
+            if (book && r && countWords(request.surface) > 1 && !passages.some((p) => p.section === r.section && p.block === r.block && p.start === r.start && p.end === r.end)) {
+              setPassages(addPassage(book.id, r));
+            }
+          }}
+          onRemoveHighlight={() => {
+            if (book && request.range) setPassages(removePassage(book.id, request.range));
+          }}
           onClose={() => {
             setRequest(null);
             setActive(null);

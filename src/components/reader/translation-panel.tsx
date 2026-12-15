@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BookmarkCheck, Check, Plus, RefreshCw, Trash2, Volume2, X } from "lucide-react";
+import { BookmarkCheck, Check, Eraser, Plus, RefreshCw, Trash2, Volume2, X } from "lucide-react";
 import { toast } from "sonner";
 import type { TranslationResult } from "@/lib/ai/schemas";
 import { recallTranslation, rememberTranslation } from "@/lib/reader/translation-memory";
@@ -47,6 +47,9 @@ export function TranslationPanel({
   bookId,
   savedVocabularyId,
   savedSense,
+  highlighted = false,
+  onTranslated,
+  onRemoveHighlight,
   onClose,
 }: {
   request: TranslationRequest;
@@ -55,6 +58,11 @@ export function TranslationPanel({
   savedVocabularyId?: string;
   /** Hebrew meaning of that saved entry, to detect a different sense in this context. */
   savedSense?: string;
+  /** The selection is a highlighted translated passage. */
+  highlighted?: boolean;
+  /** Called once a translation is shown (used to keep phrases highlighted). */
+  onTranslated?: () => void;
+  onRemoveHighlight?: () => void;
   onClose: () => void;
 }) {
   const { t } = useT();
@@ -142,6 +150,14 @@ export function TranslationPanel({
   }, [onClose]);
 
   const r = query.data?.result;
+  const translatedRef = useRef(onTranslated);
+  useEffect(() => {
+    translatedRef.current = onTranslated;
+  });
+  const hasResult = !!r;
+  useEffect(() => {
+    if (hasResult) translatedRef.current?.();
+  }, [hasResult, resetKey]);
   const isSentence = r?.phrase_type === "sentence";
   const norm = (x: string) => x.replace(/[\u0591-\u05C7]/g, "").trim();
   // A saved word in a new sense (e.g. "bank" of a river vs. a bank account) can be saved again.
@@ -250,6 +266,12 @@ export function TranslationPanel({
               </Button>
             )}
             {r.note && <p dir={textDir(r.note)} className="text-xs text-muted-foreground"><span className="font-medium">{t("translate.note")}: </span>{r.note}</p>}
+
+            {highlighted && onRemoveHighlight && (
+              <Button variant="link" size="sm" className="h-auto px-0 text-xs text-muted-foreground" onClick={onRemoveHighlight} data-testid="remove-highlight">
+                <Eraser /> {t("translate.removeHighlight")}
+              </Button>
+            )}
 
             {!isSentence && (
               <div className="pt-1">

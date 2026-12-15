@@ -8,6 +8,7 @@ import { LogOut } from "lucide-react";
 import { apiFetch, queryKeys, requireUserId, useAiStatus, useSession, useSettings, useUpdateSettings, type DailyGoal } from "@/lib/data/hooks";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { MEMORY_PREFIX } from "@/lib/reader/translation-memory";
+import { PASSAGES_PREFIX } from "@/lib/reader/translated-passages";
 import { useT } from "@/lib/i18n/context";
 import { PageHeader } from "@/components/app/nav";
 import { Button } from "@/components/ui/button";
@@ -239,7 +240,7 @@ function clearPrivateCaches() {
   try {
     navigator.serviceWorker?.controller?.postMessage({ type: "clear-user-caches" });
     void caches?.delete("ej-books-v1");
-    for (const key of Object.keys(localStorage)) if (key.startsWith("ej:recap:") || key.startsWith(MEMORY_PREFIX)) localStorage.removeItem(key);
+    for (const key of Object.keys(localStorage)) if (key.startsWith("ej:recap:") || key.startsWith(MEMORY_PREFIX) || key.startsWith(PASSAGES_PREFIX)) localStorage.removeItem(key);
   } catch {
     // Best effort: signing out must never be blocked.
   }

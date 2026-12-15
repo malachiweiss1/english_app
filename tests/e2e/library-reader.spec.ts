@@ -111,11 +111,33 @@ test.describe("library, reader & contextual translation", () => {
     const model = async () => (await db().query("select model from public.ai_usage where user_id = $1 and feature = 'translate' order by created_at desc limit 1", [user.id])).rows[0]?.model;
     expect(await model()).toBe("gemini-flash-latest");
 
+    // The translated phrase stays highlighted like a saved word, also after a reload…
+    const phrase = para.locator("span.w.passage");
+    await expect(phrase).toHaveText(["looked", "forward", "to"]);
+    await panel.getByRole("button", { name: "Close", exact: true }).click();
+    await page.reload();
+    const para2 = page.getByTestId("reader-text").locator("p", { hasText: "looked forward to" }).first();
+    await expect(para2.locator("span.w.passage.saved")).toHaveCount(3);
+    // …and tapping any of its words reopens the whole phrase from memory: no request, no AI call.
+    let requests = 0;
+    page.on("request", (r) => { if (r.url().includes("/api/translate")) requests++; });
+    await para2.locator("span.w.passage", { hasText: /^forward$/ }).click();
+    await expect(panel.getByTestId("translation-he")).toHaveText("ציפה ל");
+    await expect(panel.getByText("looked forward to", { exact: true }).first()).toBeVisible();
+    expect(requests).toBe(0);
+
     // "Translate again" asks the model afresh instead of using the cache.
     const before = await aiCalls();
     await panel.getByTestId("retranslate").click();
     await expect.poll(aiCalls).toBe(before + 1);
     await expect(panel.getByTestId("translation-he")).toHaveText("ציפה ל");
+
+    // The highlight can be removed; then a tap translates the single word again.
+    await panel.getByTestId("remove-highlight").click();
+    await expect(para2.locator("span.w.passage")).toHaveCount(0);
+    await panel.getByRole("button", { name: "Close", exact: true }).click();
+    await page.reload();
+    await expect(page.getByTestId("reader-text").locator("span.w.passage")).toHaveCount(0);
   });
 
   test("the book is one long scroll and only a long-press mark moves the reading position", async ({ authed: page, user, browser }) => {
