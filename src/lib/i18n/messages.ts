@@ -40,6 +40,11 @@ export const en = {
     uploadFailed: "Upload failed: {message}", uploaded: "\"{title}\" added to your library.",
     read: "Read", scannedBadge: "Scanned", partialBadge: "Partial", finished: "Finished", notStarted: "Not started", pages: "{n} pages", sections: "{n} sections",
   },
+  dbUpdate: {
+    title: "Database update needed", body: "Some features are waiting for a one-time update of your Supabase database:",
+    items: { reading_words: "Daily goal in words read (instead of minutes)", word_family: "Word forms on saved words", sentence_pairs: "Removing pairs in “Which sentence is correct?”", difficulty: "“Too easy” / “Too hard” in exercises" },
+    step1: "Open and copy the whole file", step2: "In Supabase: SQL Editor → New query → paste → Run.", step3: "Reload this page. (The file is safe to run more than once.)",
+  },
   pairs: {
     question: "Which sentence is correct?", wrongPick: "That is the sentence with the mistake.",
     gotIt: "Got it, remove", gotItHint: "Remove the pair once you have learned the lesson; it will not come back.",
@@ -195,6 +200,11 @@ export const he: Messages = {
     unsupported: "סוג קובץ לא נתמך. השתמש ב-PDF, EPUB או TXT.", tooLarge: "הקובץ גדול מ-50MB.",
     uploadFailed: "ההעלאה נכשלה: {message}", uploaded: "\"{title}\" נוסף לספרייה.",
     read: "קרא", scannedBadge: "סרוק", partialBadge: "חלקי", finished: "הסתיים", notStarted: "טרם התחיל", pages: "{n} עמודים", sections: "{n} חלקים",
+  },
+  dbUpdate: {
+    title: "נדרש עדכון למסד הנתונים", body: "חלק מהתכונות מחכות לעדכון חד-פעמי של מסד הנתונים ב-Supabase:",
+    items: { reading_words: "אתגר יומי לפי מספר מילים (במקום דקות)", word_family: "הטיות של מילים שמורות", sentence_pairs: "הסרת זוגות ב\"איזה משפט נכון?\"", difficulty: "כפתורי \"קל מדי\" / \"קשה מדי\" בתרגילים" },
+    step1: "פתח והעתק את כל הקובץ", step2: "ב-Supabase: SQL Editor ← New query ← הדבק ← Run.", step3: "רענן את הדף הזה. (מותר להריץ את הקובץ יותר מפעם אחת.)",
   },
   pairs: {
     question: "איזה משפט נכון?", wrongPick: "זה המשפט עם הטעות.",

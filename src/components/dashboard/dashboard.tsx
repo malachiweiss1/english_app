@@ -1,8 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { BookOpen, CheckCircle2, ChevronRight, Circle, Flame, Layers, Settings, Sparkles, Trophy } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { AlertTriangle, BookOpen, CheckCircle2, ChevronRight, Circle, Flame, Layers, Settings, Sparkles, Trophy } from "lucide-react";
 import { useDashboard, useSignedUrl } from "@/lib/data/hooks";
+import { missingDatabaseUpdates } from "@/lib/data/db-status";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { summarizeGoals, type GoalType } from "@/lib/gamification";
 import { useT } from "@/lib/i18n/context";
 import { cn } from "@/lib/utils";
@@ -53,6 +56,8 @@ export function Dashboard() {
           </Button>
         }
       />
+
+      <DatabaseUpdateNotice />
 
       {/* Continue reading */}
       {data.current_book ? (
@@ -281,4 +286,31 @@ function goalHref(type: GoalType, bookId?: string): string {
     case "exercises":
       return "/practice";
   }
+}
+
+const UPDATES_URL = "https://github.com/malachiweiss1/english_app/blob/claude/sharp-hawking-mj833f/supabase/updates.sql";
+
+/** Shown when the database is missing updates that new features need (supabase/updates.sql not run). */
+function DatabaseUpdateNotice() {
+  const { t } = useT();
+  const { data: missing } = useQuery({
+    queryKey: ["db-status"],
+    queryFn: () => missingDatabaseUpdates(getSupabaseBrowserClient()),
+    staleTime: 10 * 60_000,
+  });
+  if (!missing?.length) return null;
+  return (
+    <div role="alert" className="rounded-xl border border-warning/50 bg-warning/10 p-4 text-sm" data-testid="db-update-notice">
+      <p className="flex items-center gap-2 font-semibold"><AlertTriangle className="size-4 text-warning" /> {t("dbUpdate.title")}</p>
+      <p className="mt-1">{t("dbUpdate.body")}</p>
+      <ul className="mt-1 list-disc ps-5 text-muted-foreground">
+        {missing.map((m) => <li key={m}>{t(`dbUpdate.items.${m}`)}</li>)}
+      </ul>
+      <ol className="mt-2 list-decimal ps-5">
+        <li>{t("dbUpdate.step1")} <a href={UPDATES_URL} target="_blank" rel="noreferrer" className="font-medium text-primary underline">supabase/updates.sql</a></li>
+        <li>{t("dbUpdate.step2")}</li>
+        <li>{t("dbUpdate.step3")}</li>
+      </ol>
+    </div>
+  );
 }
