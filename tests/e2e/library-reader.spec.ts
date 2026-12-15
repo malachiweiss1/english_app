@@ -31,17 +31,28 @@ test.describe("library, reader & contextual translation", () => {
     await expect(panel.getByTestId("word-form").filter({ hasText: "banks" }).getByTestId("word-form-example")).toContainText("There are two banks here.");
     await expect(page.getByTestId("reader-text").locator("span.w.saved", { hasText: /^bank$/ }).first()).toBeVisible();
 
-    // "bank" in the money sentence → financial meaning (context-aware cache key).
+    // "bank" in another sentence → the earlier meaning is reused at once, with no AI call…
     await word(page, "bank", 1).click();
+    await expect(panel.getByTestId("translation-he")).toHaveText("גדה");
+    await expect(panel.getByTestId("reused-translation")).toContainText("Translated before (no AI call)");
+    expect(await aiCalls()).toBe(before + 1);
+    // …and "Translate for this sentence" gives the financial meaning (context-aware).
+    await panel.getByRole("button", { name: "Translate for this sentence" }).click();
     await expect(panel.getByTestId("translation-he")).toHaveText("בנק");
+    await expect(panel.getByTestId("reused-translation")).toHaveCount(0);
     expect(await aiCalls()).toBe(before + 2);
     // Already saved in another sense → not saved again automatically; it can be added separately.
     await expect(panel.getByTestId("add-to-vocabulary")).toBeVisible();
 
-    // Same word + same context again after a reload → served from the database cache, no AI call.
+    // Same word + same context again after a reload → remembered on the device: no request, no AI call.
     await page.reload();
+    let requests = 0;
+    page.on("request", (r) => { if (r.url().includes("/api/translate")) requests++; });
+    await word(page, "bank", 1).click();
+    await expect(panel.getByTestId("translation-he")).toHaveText("בנק");
     await word(page, "bank").click();
     await expect(panel.getByTestId("translation-he")).toHaveText("גדה");
+    expect(requests).toBe(0);
     expect(await aiCalls()).toBe(before + 2);
     const cache = await db().query("select count(*)::int as n from public.translation_cache where user_id = $1", [user.id]);
     expect(cache.rows[0].n).toBe(2);

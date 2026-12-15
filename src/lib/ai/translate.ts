@@ -52,8 +52,9 @@ export interface TranslateInput {
 
 export interface TranslateOutput {
   result: TranslationResult;
-  source: "cache" | "ai" | "fallback";
-  /** When source is "fallback": the sentence the stored meaning came from. */
+  /** reuse: a meaning of this word translated earlier in another sentence (no AI call). */
+  source: "cache" | "ai" | "fallback" | "reuse";
+  /** When source is "fallback" or "reuse": the sentence the stored meaning came from. */
   fallbackContext?: string;
 }
 
@@ -88,6 +89,13 @@ export async function translateInContext(
         .eq("id", cached.id);
       return { result: parsed.data, source: "cache" };
     }
+  }
+
+  // A single word translated before (in any sentence) is reused instead of asking the AI again.
+  // The reader can still ask for a translation in this context ("retry").
+  if (!input.retry && countWords(selection) === 1) {
+    const known = await findKnownMeaning(supabase, selection);
+    if (known) return known;
   }
 
   try {
@@ -131,6 +139,23 @@ export async function translateInContext(
     }
     throw error;
   }
+}
+
+/** An earlier translation of this exact word form, else a saved or cached meaning of its lemma. */
+export async function findKnownMeaning(supabase: TypedSupabaseClient, selection: string): Promise<TranslateOutput | null> {
+  const { data: same } = await supabase
+    .from("translation_cache")
+    .select("response, context_sentence")
+    .eq("selection_normalized", normalizeWord(selection))
+    .order("last_used_at", { ascending: false })
+    .limit(1);
+  const row = same?.[0];
+  if (row) {
+    const parsed = translationSchema.safeParse(row.response);
+    if (parsed.success) return { result: parsed.data, source: "reuse", fallbackContext: row.context_sentence };
+  }
+  const known = await findOfflineMeaning(supabase, selection);
+  return known ? { ...known, source: "reuse" } : null;
 }
 
 /**

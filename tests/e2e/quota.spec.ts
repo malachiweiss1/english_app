@@ -16,10 +16,12 @@ test.describe("AI quota exhaustion", () => {
 
     await setAiMode("quota");
 
-    // A saved word in a NEW context falls back to the saved meaning instead of failing.
+    // A known word in a NEW context reuses its earlier meaning without needing the AI at all
+    // (here from the server: the device's own copy is cleared first).
+    await page.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith("ej:tr:")) localStorage.removeItem(k); });
     await word(page, "house", 1).click(); // "In the garden behind the house …"
     await expect(panel.getByTestId("translation-he")).toHaveText("בית");
-    await expect(panel.getByText(/AI unavailable/)).toBeVisible();
+    await expect(panel.getByTestId("reused-translation")).toBeVisible();
     await page.getByTestId("translation-panel").getByRole("button", { name: "Close", exact: true }).click();
 
     // An unknown word shows a clear quota message, and the reader stays usable.

@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BookmarkCheck, Check, Plus, RefreshCw, Trash2, Volume2, X } from "lucide-react";
 import { toast } from "sonner";
 import type { TranslationResult } from "@/lib/ai/schemas";
+import { recallTranslation, rememberTranslation } from "@/lib/reader/translation-memory";
 import { apiFetch, ApiError, queryKeys } from "@/lib/data/hooks";
 import { useT } from "@/lib/i18n/context";
 import { canSpeak, speak } from "@/lib/reader/speech";
@@ -28,7 +29,7 @@ export interface TranslationRequest {
 
 interface TranslateResponse {
   result: TranslationResult;
-  source: "cache" | "ai" | "fallback";
+  source: "cache" | "ai" | "fallback" | "reuse";
   fallbackContext?: string;
 }
 
@@ -70,7 +71,13 @@ export function TranslationPanel({
 
   const query = useQuery({
     queryKey: ["translate", request.surface, request.sentence],
-    queryFn: () => apiFetch<TranslateResponse>("/api/translate", { selection: request.surface, sentence: request.sentence, before: request.before }),
+    queryFn: async () => {
+      const res = await apiFetch<TranslateResponse>("/api/translate", { selection: request.surface, sentence: request.sentence, before: request.before });
+      rememberTranslation(request.surface, request.sentence, res);
+      return res;
+    },
+    // Remembered on this device: shown instantly, with no request and no AI call.
+    initialData: () => recallTranslation<TranslateResponse["result"]>(request.surface, request.sentence),
     staleTime: Infinity,
     gcTime: 30 * 60_000,
     retry: (count, error) => !(error instanceof ApiError && error.status < 500) && count < 1,
@@ -107,6 +114,7 @@ export function TranslationPanel({
     mutationFn: () =>
       apiFetch<TranslateResponse>("/api/translate", { selection: request.surface, sentence: request.sentence, before: request.before, retry: true }),
     onSuccess: async (res) => {
+      rememberTranslation(request.surface, request.sentence, res);
       queryClient.setQueryData(["translate", request.surface, request.sentence], res);
       // A word saved automatically from the rejected translation takes the new meaning.
       if (savedId && autoSaved.current === resetKey) {
@@ -198,6 +206,14 @@ export function TranslationPanel({
             {query.data?.source === "fallback" && (
               <p className="rounded-md bg-warning/15 px-2 py-1.5 text-xs">{t("translate.fallback")}</p>
             )}
+            {query.data?.source === "reuse" && (
+              <div className="rounded-md bg-accent/60 px-2 py-1.5 text-xs" data-testid="reused-translation">
+                <p>{t("translate.reused")}</p>
+                {query.data.fallbackContext && query.data.fallbackContext !== request.sentence && (
+                  <p dir="ltr" lang="en" className="mt-0.5 line-clamp-2 italic text-muted-foreground">{quoted(query.data.fallbackContext)}</p>
+                )}
+              </div>
+            )}
             <p dir="rtl" lang="he" className="font-hebrew text-2xl font-semibold leading-snug text-primary" data-testid="translation-he">
               {r.translation_he}
             </p>
@@ -230,7 +246,7 @@ export function TranslationPanel({
                 disabled={retranslate.isPending}
                 data-testid="retranslate"
               >
-                <RefreshCw className={cn(retranslate.isPending && "animate-spin")} /> {t("translate.again")}
+                <RefreshCw className={cn(retranslate.isPending && "animate-spin")} /> {query.data?.source === "reuse" ? t("translate.inContext") : t("translate.again")}
               </Button>
             )}
             {r.note && <p dir={textDir(r.note)} className="text-xs text-muted-foreground"><span className="font-medium">{t("translate.note")}: </span>{r.note}</p>}
