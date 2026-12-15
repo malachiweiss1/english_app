@@ -37,7 +37,18 @@ function load(): Record<string, Entry> {
   }
 }
 
+let staleRemoved = false;
+
 function save(entries: Record<string, Entry>) {
+  // Translations from an older prompt version are not reused; free their space once.
+  if (!staleRemoved) {
+    staleRemoved = true;
+    try {
+      for (const key of Object.keys(localStorage)) if (key.startsWith(MEMORY_PREFIX) && key !== STORAGE_KEY) localStorage.removeItem(key);
+    } catch {
+      // Unavailable storage.
+    }
+  }
   const keys = Object.keys(entries);
   if (keys.length > MAX_ENTRIES) {
     keys.sort((a, b) => entries[a].t - entries[b].t);

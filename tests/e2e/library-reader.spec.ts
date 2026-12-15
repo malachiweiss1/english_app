@@ -76,6 +76,27 @@ test.describe("library, reader & contextual translation", () => {
     await expect(page.getByTestId("reader-text").locator("span.w.saved")).toHaveCount(0);
   });
 
+  test("a long selection is translated whole, in Hebrew letters only", async ({ authed: page }) => {
+    const text = [
+      "Title: Buddenbrooks", "", "Author: Thomas Mann", "", "CHAPTER I", "",
+      "Everyone laughed at the story. But old Johann Buddenbrook could hold in no longer, and he laughed loudest of all.", "",
+    ].join("\n");
+    await uploadFile(page, "buddenbrooks.txt", "text/plain", Buffer.from(text));
+    await openBook(page, "Buddenbrooks");
+    await page.getByRole("button", { name: "Phrase mode" }).click();
+    const para = page.getByTestId("reader-text").locator("p", { hasText: "hold in no longer" }).first();
+    const before = await aiCalls();
+    await para.locator("span.w", { hasText: /^But$/ }).click();
+    await para.locator("span.w", { hasText: /^longer$/ }).click();
+    const panel = page.getByTestId("translation-panel");
+    // The first answer translated only "hold in" and had Russian letters; it is retried once.
+    await expect(panel.getByTestId("translation-he")).toHaveText("אבל יוהאן בודנברוק הזקן לא יכול היה להתאפק עוד");
+    expect(await aiCalls()).toBe(before + 2);
+    await expect(panel).not.toContainText(/\p{Script=Cyrillic}/u);
+    await expect(panel.getByTestId("word-family")).toHaveCount(0);
+    await expect(panel).toContainText("hold in = להתאפק");
+  });
+
   test("multi-word selection is translated as a phrase", async ({ authed: page, user }) => {
     await uploadFile(page, "phrases.txt", "text/plain", Buffer.from(makeTxtBook(1)));
     await openBook(page, "The River House");

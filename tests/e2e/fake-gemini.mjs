@@ -26,8 +26,23 @@ function lemmaOf(word) {
   return w;
 }
 
-function translation(userText) {
+function translation(userText, isRetry = false) {
   const selection = /SELECTION: """([\s\S]*?)"""/.exec(userText)?.[1] ?? "word";
+  // Simulates the model reducing a long selection to its phrasal verb, with Russian letters
+  // in the Hebrew, on the first try only.
+  if (/hold in no longer/.test(selection) && !isRetry) {
+    return {
+      phrase_type: "phrasal_verb", translation_he: "התאפק", alternatives_he: ["сдержал את עצמו", "שמר בבטן"], lemma: "hold in",
+      part_of_speech: "phrasal verb", definition_en: "To keep feelings inside.", example_en: "She held in her laughter.", example_he: "היא התאפקה מלצחוק.",
+      ipa: "", forms: [], note: "", word_family: [],
+    };
+  }
+  if (/hold in no longer/.test(selection)) {
+    return {
+      phrase_type: "sentence", translation_he: "אבל יוהאן בודנברוק הזקן לא יכול היה להתאפק עוד", alternatives_he: [], lemma: selection,
+      part_of_speech: "sentence", definition_en: "", example_en: "", example_he: "", ipa: "", forms: [], note: "hold in = להתאפק", word_family: [],
+    };
+  }
   const sentence = /SENTENCE: """([\s\S]*?)"""/.exec(userText)?.[1] ?? "";
   const words = selection.trim().split(/\s+/);
   const isSentence = words.length > 6;
@@ -193,7 +208,10 @@ const server = createServer(async (req, res) => {
   const system = request.systemInstruction?.parts?.[0]?.text ?? "";
   const lastUser = [...(request.contents ?? [])].reverse().find((c) => c.role === "user")?.parts?.[0]?.text ?? "";
   let payload;
-  if (/contextual dictionary/.test(system)) payload = translation(lastUser);
+  if (/contextual dictionary/.test(system)) {
+    const firstUser = (request.contents ?? []).find((c) => c.role === "user")?.parts?.[0]?.text ?? "";
+    payload = translation(firstUser, (request.contents ?? []).some((c) => c.role === "model"));
+  }
   else if (/You create English exercises/.test(system)) payload = batch(lastUser);
   else if (/evaluating answers/.test(system)) {
     const firstUser = (request.contents ?? []).find((c) => c.role === "user")?.parts?.[0]?.text ?? "";
