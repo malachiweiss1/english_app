@@ -19,6 +19,15 @@ const storedWordFamilyItem = wordFamilyItem.extend({
   example_he: z.string().max(200).optional(),
 });
 
+export const keyWordItem = z.object({
+  word: z.string().min(1).max(60).describe("The word or expression exactly as it appears in the selection"),
+  lemma: z.string().min(1).max(60).describe("Its dictionary form"),
+  translation_he: z.string().min(1).max(120).describe("Its Hebrew meaning in THIS sentence"),
+  part_of_speech: z.string().max(40),
+  definition_en: z.string().max(200).describe("Short learner-friendly English definition of this sense"),
+});
+export type KeyWord = z.infer<typeof keyWordItem>;
+
 export const translationSchema = z.object({
   phrase_type: z.enum(["word", "phrasal_verb", "idiom", "collocation", "phrase", "sentence"]),
   translation_he: z.string().min(1).max(500).describe("Hebrew translation that fits THIS context"),
@@ -32,6 +41,11 @@ export const translationSchema = z.object({
   forms: z.array(z.string().max(60)).max(8).describe("Other inflected forms of the lemma"),
   note: z.string().max(400).describe("Short usage/grammar note (e.g. contraction, tense), or empty string"),
   word_family: z.array(wordFamilyItem).max(12).describe("Inflections and related words of the lemma; empty for sentences"),
+  key_words: z
+    .array(keyWordItem)
+    .max(8)
+    .default([])
+    .describe("Selections of 2+ words only: the hard words that block understanding; [] for a single word"),
 });
 export type TranslationResult = z.infer<typeof translationSchema>;
 export type WordFamilyItem = z.infer<typeof storedWordFamilyItem>;

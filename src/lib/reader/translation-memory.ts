@@ -65,7 +65,9 @@ export function recallTranslation<R>(surface: string, sentence: string): Remembe
   if (typeof localStorage === "undefined") return undefined;
   const entries = load();
   const exact = entries[exactKey(surface, sentence)];
-  if (exact) return exact.d as RememberedTranslation<R>;
+  // Phrases remembered before hard words were listed are fetched once more.
+  const result = exact?.d.result as { key_words?: unknown } | undefined;
+  if (exact && (isSingleWord(surface) || result?.key_words)) return exact.d as RememberedTranslation<R>;
   if (!isSingleWord(surface)) return undefined;
   const word = entries[wordKey(surface)];
   if (!word) return undefined;

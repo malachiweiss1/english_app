@@ -41,6 +41,12 @@ function translation(userText, isRetry = false) {
     return {
       phrase_type: "sentence", translation_he: "אבל יוהאן בודנברוק הזקן לא יכול היה להתאפק עוד", alternatives_he: [], lemma: selection,
       part_of_speech: "sentence", definition_en: "", example_en: "", example_he: "", ipa: "", forms: [], note: "hold in = להתאפק", word_family: [],
+      // "could" is a basic word the app filters out even when the model lists it.
+      key_words: [
+        { word: "could", lemma: "can", translation_he: "יכול", part_of_speech: "verb", definition_en: "Was able to." },
+        { word: "hold in", lemma: "hold in", translation_he: "להתאפק", part_of_speech: "phrasal verb", definition_en: "To keep a feeling inside." },
+        { word: "no longer", lemma: "no longer", translation_he: "כבר לא", part_of_speech: "adverb", definition_en: "Not any more." },
+      ],
     };
   }
   const sentence = /SENTENCE: """([\s\S]*?)"""/.exec(userText)?.[1] ?? "";

@@ -37,6 +37,7 @@ Rules:
   label_he must be grammatically correct for the form: "beams" as a verb is "הווה, גוף שלישי יחיד" (not "יחיד"), as a noun "רבים"; "beamed" is "עבר (V2)"; past participle "V3"; "-ing" form "צורת ing". If the base form is both a noun and a verb, say so: "פועל / שם עצם".
   translation_he is the meaning of THAT form (plural noun -> Hebrew plural; past verb -> Hebrew past).
   example_en: one short, everyday sentence (max ~12 words) using exactly that form, different for each form and not copied from the book; example_he: its natural Hebrew translation.
+- key_words (only when the selection has 2 or more words; [] for a single word): the words or expressions of the selection that would stop an intermediate learner (about B1-B2) from understanding it: less common words, phrasal verbs, idioms, words used in an unusual sense. Up to 6, in the order they appear. Never include basic words a learner already knows: pronouns, articles, auxiliaries and forms of be/have/do, simple prepositions and conjunctions, numbers, names of people or places, or very common words (go, say, man, good, house, then...). word is copied exactly as written in the selection; translation_he is its meaning in this sentence. [] when every word is easy.
 - Hebrew text must be in Hebrew script without nikud, except where needed for clarity. Hebrew fields contain only Hebrew letters (and English words in Latin letters when quoting English); never Russian/Cyrillic, Arabic, Greek or any other script.
 - Use only real, standard Hebrew words a native speaker would write; never invent, transliterate or garble words. Translate time expressions naturally ("this evening" = "הערב", "late this evening" = "מאוחר יותר הערב").
 - Before answering, re-read translation_he: it must be fluent Hebrew that a native speaker would accept, and must cover the whole selection.
@@ -81,7 +82,10 @@ export async function translateInContext(
   const { data: cached } = input.retry
     ? { data: null }
     : await supabase.from("translation_cache").select("id, response, hit_count").eq("cache_key", cacheKey).maybeSingle();
-  if (cached) {
+  // Phrases and sentences cached before hard words were listed are translated again once.
+  const missingKeyWords = (response: unknown) =>
+    countWords(selection) > 1 && !(response && typeof response === "object" && "key_words" in response);
+  if (cached && !missingKeyWords(cached.response)) {
     const parsed = translationSchema.safeParse(cached.response);
     if (parsed.success) {
       await supabase
@@ -141,7 +145,7 @@ export async function translateInContext(
         response: data,
         model,
       },
-      { onConflict: "user_id,cache_key", ignoreDuplicates: !input.retry },
+      { onConflict: "user_id,cache_key", ignoreDuplicates: !input.retry && !cached },
     );
     return { result: data, source: "ai" };
   } catch (error) {
@@ -161,6 +165,7 @@ function hebrewFields(r: TranslationResult): string[] {
   return [
     r.translation_he, r.example_he, r.note, ...r.alternatives_he,
     ...r.word_family.flatMap((f) => [f.translation_he, f.label_he, f.example_he]),
+    ...r.key_words.map((k) => k.translation_he),
   ];
 }
 
@@ -189,12 +194,40 @@ export function tidyTranslation(selection: string, r: TranslationResult): Transl
     note: clean(r.note),
     alternatives_he: r.alternatives_he.filter((a) => !FOREIGN_SCRIPT.test(a)),
     word_family: r.word_family.map((f) => ({ ...f, translation_he: clean(f.translation_he), label_he: clean(f.label_he), example_he: clean(f.example_he) })),
+    key_words: tidyKeyWords(selection, r.key_words.map((k) => ({ ...k, translation_he: clean(k.translation_he) }))),
   };
   // A long selection is a clause or sentence, never a single dictionary entry.
   if (countWords(selection) >= 5 && ["word", "phrasal_verb", "collocation"].includes(out.phrase_type)) {
     return { ...out, phrase_type: "sentence", lemma: selection, part_of_speech: "sentence", word_family: [], forms: [] };
   }
   return out;
+}
+
+/** Words no learner needs explained, even if the model lists them. */
+const BASIC_WORDS = new Set(
+  ("a an the i you he she it we they me him her us them my your his its our their mine yours this that these those " +
+    "be am is are was were been being have has had having do does did done not no yes and or but if so as than then " +
+    "of to in on at by for from with about into out up down over off there here what who whom which when where why how " +
+    "all some any each every one two three can could will would shall should may might must just very too also only " +
+    "go went gone say said get got come came make made see saw know knew man men woman day time good new old").split(" "),
+);
+
+/** Keeps only key words that really appear in the selection and are not basic; one entry per word. */
+export function tidyKeyWords(selection: string, words: TranslationResult["key_words"]): TranslationResult["key_words"] {
+  if (countWords(selection) < 2) return [];
+  const text = ` ${normalizeText(selection).toLowerCase().replace(/[’‘]/g, "'")} `;
+  const seen = new Set<string>();
+  return words
+    .filter((k) => {
+      const word = normalizeText(k.word).toLowerCase().replace(/[’‘]/g, "'").replace(/^[^\p{L}]+|[^\p{L}]+$/gu, "");
+      if (!word || !HEBREW_LETTER.test(k.translation_he) || seen.has(word)) return false;
+      if (!word.includes(" ") && BASIC_WORDS.has(word)) return false;
+      if (word.toLowerCase() === normalizeText(selection).toLowerCase()) return false;
+      if (!new RegExp(`[^\\p{L}]${word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}[^\\p{L}]`, "u").test(text)) return false;
+      seen.add(word);
+      return true;
+    })
+    .slice(0, 6);
 }
 
 /** An earlier translation of this exact word form, else a saved or cached meaning of its lemma. */
@@ -244,6 +277,7 @@ export async function findOfflineMeaning(supabase: TypedSupabaseClient, selectio
         forms: v.forms ?? [],
         note: "",
         word_family: parseWordFamily(v.word_family).map((f) => ({ ...f, example_en: f.example_en ?? "", example_he: f.example_he ?? "" })),
+        key_words: [],
       },
     };
   }

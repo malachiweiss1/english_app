@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Badge, Skeleton } from "@/components/ui/misc";
 import { WordFamily } from "@/components/vocabulary/word-family";
+import { KeyWords } from "./key-words";
 
 export interface TranslationRequest {
   /** The exact text the reader selected. */
@@ -252,6 +253,15 @@ export function TranslationPanel({
                 <p className="mb-1 text-sm font-semibold">{t("translate.wordFamily")}</p>
                 <WordFamily items={r.word_family} />
               </div>
+            )}
+            {(r.key_words?.length ?? 0) > 0 && (
+              <KeyWords
+                words={r.key_words}
+                sentence={request.sentence}
+                bookId={bookId}
+                chapterLabel={request.chapterLabel}
+                location={request.location}
+              />
             )}
             {query.data?.source !== "fallback" && (
               <Button

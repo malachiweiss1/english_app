@@ -74,7 +74,7 @@ export const en = {
   translate: {
     translating: "Translating…", lemma: "Dictionary form", pos: "Part of speech", definition: "Definition",
     example: "Example", pronounce: "Pronounce", add: "Add to vocabulary", added: "Added to vocabulary", remove: "Remove", removed: "Removed from vocabulary", wordFamily: "Word forms", again: "Translation looks wrong? Translate again", inflections: "Forms of the word", related: "Same root",
-    saved: "Saved", alternatives: "Also:", fallback: "AI unavailable — showing a meaning saved from another context.", reused: "Translated before (no AI call). It came from another sentence, so check it fits here.", inContext: "Translate for this sentence", removeHighlight: "Remove highlight",
+    saved: "Saved", alternatives: "Also:", fallback: "AI unavailable — showing a meaning saved from another context.", reused: "Translated before (no AI call). It came from another sentence, so check it fits here.", inContext: "Translate for this sentence", removeHighlight: "Remove highlight", keyWords: "Hard words here", keyWordsHint: "Tap + to add a word to your vocabulary.", addWord: "Add “{word}” to vocabulary", removeWord: "Remove “{word}” from vocabulary", addAll: "Add all", wordsAdded: "Words added to your vocabulary",
     unavailable: "Translation is unavailable right now.", note: "Note",
   },
   vocabulary: {
@@ -235,7 +235,7 @@ export const he: Messages = {
   translate: {
     translating: "מתרגם…", lemma: "צורת מילון", pos: "חלק דיבר", definition: "הגדרה",
     example: "דוגמה", pronounce: "הגייה", add: "הוסף לאוצר המילים", added: "נוסף לאוצר המילים", remove: "הסרה", removed: "הוסר מאוצר המילים", wordFamily: "הטיות ומילים מאותו שורש", again: "התרגום נראה לא נכון? לתרגם שוב", inflections: "הטיות של המילה", related: "מאותו שורש",
-    saved: "שמור", alternatives: "גם:", fallback: "ה-AI אינו זמין — מוצגת משמעות שנשמרה מהקשר אחר.", reused: "תורגם כבר בעבר (בלי AI). התרגום הגיע ממשפט אחר, אז ודא שהוא מתאים כאן.", inContext: "לתרגם לפי המשפט הזה", removeHighlight: "הסר סימון",
+    saved: "שמור", alternatives: "גם:", fallback: "ה-AI אינו זמין — מוצגת משמעות שנשמרה מהקשר אחר.", reused: "תורגם כבר בעבר (בלי AI). התרגום הגיע ממשפט אחר, אז ודא שהוא מתאים כאן.", inContext: "לתרגם לפי המשפט הזה", removeHighlight: "הסר סימון", keyWords: "מילים קשות כאן", keyWordsHint: "לחץ + כדי להוסיף מילה לאוצר המילים.", addWord: "הוסף את “{word}” לאוצר המילים", removeWord: "הסר את “{word}” מאוצר המילים", addAll: "הוסף את כולן", wordsAdded: "המילים נוספו לאוצר המילים",
     unavailable: "התרגום אינו זמין כרגע.", note: "הערה",
   },
   vocabulary: {

@@ -76,7 +76,7 @@ test.describe("library, reader & contextual translation", () => {
     await expect(page.getByTestId("reader-text").locator("span.w.saved")).toHaveCount(0);
   });
 
-  test("a long selection is translated whole, in Hebrew letters only", async ({ authed: page }) => {
+  test("a long selection is translated whole, in Hebrew letters only, with its hard words", async ({ authed: page, user }) => {
     const text = [
       "Title: Buddenbrooks", "", "Author: Thomas Mann", "", "CHAPTER I", "",
       "Everyone laughed at the story. But old Johann Buddenbrook could hold in no longer, and he laughed loudest of all.", "",
@@ -95,6 +95,25 @@ test.describe("library, reader & contextual translation", () => {
     await expect(panel).not.toContainText(/\p{Script=Cyrillic}/u);
     await expect(panel.getByTestId("word-family")).toHaveCount(0);
     await expect(panel).toContainText("hold in = להתאפק");
+
+    // Only the hard words are listed ("could" is basic), and each can be added to the vocabulary.
+    const hard = panel.getByTestId("key-word");
+    await expect(hard).toHaveCount(2);
+    await expect(hard.nth(0)).toContainText("hold in");
+    await expect(hard.nth(1)).toContainText("no longer");
+    await expect(hard.nth(1)).toContainText("כבר לא");
+    await panel.getByRole("button", { name: "Add “no longer” to vocabulary" }).click();
+    await expect(panel.getByRole("button", { name: "Remove “no longer” from vocabulary" })).toBeVisible();
+    const saved = async () =>
+      (await db().query("select lemma, translation_he, source_sentence from public.vocabulary where user_id = $1 order by lemma", [user.id])).rows;
+    expect(await saved()).toEqual([expect.objectContaining({ lemma: "no longer", translation_he: "כבר לא", source_sentence: expect.stringContaining("hold in no longer") })]);
+    await panel.getByRole("button", { name: "Add “hold in” to vocabulary" }).click();
+    await expect(panel.getByRole("button", { name: "Remove “hold in” from vocabulary" })).toBeVisible();
+    expect((await saved()).map((r) => r.lemma)).toEqual(["hold in", "no longer"]);
+    // A tap on the check removes the word again.
+    await panel.getByRole("button", { name: "Remove “no longer” from vocabulary" }).click();
+    await expect(panel.getByRole("button", { name: "Add “no longer” to vocabulary" })).toBeVisible();
+    expect((await saved()).map((r) => r.lemma)).toEqual(["hold in"]);
   });
 
   test("multi-word selection is translated as a phrase", async ({ authed: page, user }) => {
