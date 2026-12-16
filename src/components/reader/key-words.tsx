@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 
 interface TranslateResponse {
   result: TranslationResult;
-  source: "cache" | "ai" | "fallback" | "reuse";
+  source: "cache" | "ai" | "fallback" | "reuse" | "saved";
 }
 
 const lower = (s: string) => s.trim().toLowerCase();

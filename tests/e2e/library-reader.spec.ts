@@ -31,15 +31,15 @@ test.describe("library, reader & contextual translation", () => {
     await expect(panel.getByTestId("word-form").filter({ hasText: "banks" }).getByTestId("word-form-example")).toContainText("There are two banks here.");
     await expect(page.getByTestId("reader-text").locator("span.w.saved", { hasText: /^bank$/ }).first()).toBeVisible();
 
-    // "bank" in another sentence → the earlier meaning is reused at once, with no AI call…
+    // "bank" in another sentence is highlighted (saved) → its saved meaning at once, with no AI call…
     await word(page, "bank", 1).click();
     await expect(panel.getByTestId("translation-he")).toHaveText("גדה");
-    await expect(panel.getByTestId("reused-translation")).toContainText("Translated before (no AI call)");
+    await expect(panel.getByTestId("no-ai-note")).toHaveText("From your vocabulary — no AI.");
     expect(await aiCalls()).toBe(before + 1);
     // …and "Translate for this sentence" gives the financial meaning (context-aware).
     await panel.getByRole("button", { name: "Translate for this sentence" }).click();
     await expect(panel.getByTestId("translation-he")).toHaveText("בנק");
-    await expect(panel.getByTestId("reused-translation")).toHaveCount(0);
+    await expect(panel.getByTestId("no-ai-note")).toHaveCount(0);
     expect(await aiCalls()).toBe(before + 2);
     // Already saved in another sense → not saved again automatically; it can be added separately.
     await expect(panel.getByTestId("add-to-vocabulary")).toBeVisible();
@@ -54,8 +54,20 @@ test.describe("library, reader & contextual translation", () => {
     await expect(panel.getByTestId("translation-he")).toHaveText("גדה");
     expect(requests).toBe(0);
     expect(await aiCalls()).toBe(before + 2);
+    await expect(panel.getByTestId("no-ai-note")).toHaveText("Translated before — shown from memory, no AI.");
     const cache = await db().query("select count(*)::int as n from public.translation_cache where user_id = $1", [user.id]);
     expect(cache.rows[0].n).toBe(2);
+
+    // The next day, with this device's memory gone: a highlighted (saved) word still opens
+    // from the vocabulary — no server request, no AI call.
+    await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("ej:tr:")).forEach((k) => localStorage.removeItem(k)));
+    await page.reload();
+    await word(page, "bank").click();
+    await expect(panel.getByTestId("translation-he")).toHaveText("גדה");
+    await expect(panel.getByTestId("no-ai-note")).toHaveText("From your vocabulary — no AI.");
+    await expect(panel.getByTestId("word-family")).toContainText("banks");
+    expect(requests).toBe(0);
+    expect(await aiCalls()).toBe(before + 2);
 
     // Saved once → every occurrence of the word is highlighted.
     await expect(panel.getByRole("button", { name: "Saved" })).toBeVisible();

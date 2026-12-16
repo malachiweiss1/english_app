@@ -9,7 +9,7 @@ import { countWords, normalizeWord } from "@/lib/text/tokenize";
 
 export interface RememberedTranslation<R = unknown> {
   result: R;
-  source: "cache" | "ai" | "fallback" | "reuse";
+  source: "cache" | "ai" | "fallback" | "reuse" | "saved";
   fallbackContext?: string;
 }
 

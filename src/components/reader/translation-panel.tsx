@@ -6,7 +6,7 @@ import { BookmarkCheck, Check, Eraser, Plus, RefreshCw, Trash2, Volume2, X } fro
 import { toast } from "sonner";
 import type { TranslationResult } from "@/lib/ai/schemas";
 import { recallTranslation, rememberTranslation } from "@/lib/reader/translation-memory";
-import { apiFetch, ApiError, queryKeys } from "@/lib/data/hooks";
+import { apiFetch, ApiError, queryKeys, useVocabularyIndex } from "@/lib/data/hooks";
 import { useT } from "@/lib/i18n/context";
 import { canSpeak, speak } from "@/lib/reader/speech";
 import { removeWord, saveWord, updateSavedMeaning } from "@/lib/vocabulary/save";
@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Badge, Skeleton } from "@/components/ui/misc";
 import { WordFamily } from "@/components/vocabulary/word-family";
+import { loadSavedMeaning } from "@/lib/vocabulary/saved-meaning";
 import { KeyWords } from "./key-words";
 
 export interface TranslationRequest {
@@ -30,8 +31,11 @@ export interface TranslationRequest {
 
 interface TranslateResponse {
   result: TranslationResult;
-  source: "cache" | "ai" | "fallback" | "reuse";
+  /** saved: the user's own saved word, read from the vocabulary (no AI). */
+  source: "cache" | "ai" | "fallback" | "reuse" | "saved";
   fallbackContext?: string;
+  /** Shown from this device's memory, with no request at all. */
+  fromDevice?: boolean;
 }
 
 export function aiErrorMessage(t: (k: string) => string, error: unknown): string {
@@ -78,15 +82,38 @@ export function TranslationPanel({
     setSavedId(savedVocabularyId);
   }
 
-  const query = useQuery({
+  const { data: vocabIndex } = useVocabularyIndex();
+  const savedEntry = savedVocabularyId ? vocabIndex?.find((v) => v.id === savedVocabularyId) : undefined;
+
+  const query = useQuery<TranslateResponse>({
     queryKey: ["translate", request.surface, request.sentence],
     queryFn: async () => {
-      const res = await apiFetch<TranslateResponse>("/api/translate", { selection: request.surface, sentence: request.sentence, before: request.before });
+      // A saved (highlighted) word: its saved meaning, straight from the vocabulary — no AI.
+      const saved = savedVocabularyId ? await loadSavedMeaning(savedVocabularyId).catch(() => null) : null;
+      const res: TranslateResponse = saved
+        ? { result: saved.result, source: "saved", fallbackContext: saved.sentence }
+        : await apiFetch<TranslateResponse>("/api/translate", { selection: request.surface, sentence: request.sentence, before: request.before });
       rememberTranslation(request.surface, request.sentence, res);
       return res;
     },
     // Remembered on this device: shown instantly, with no request and no AI call.
-    initialData: () => recallTranslation<TranslateResponse["result"]>(request.surface, request.sentence),
+    initialData: () => {
+      const remembered = recallTranslation<TranslateResponse["result"]>(request.surface, request.sentence);
+      // For a saved word, its saved meaning beats a meaning remembered from another sentence.
+      if (!remembered || (savedVocabularyId && remembered.source === "reuse")) return undefined;
+      return { ...remembered, fromDevice: true };
+    },
+    // A saved word shows its meaning at once while the details load.
+    placeholderData: () =>
+      savedEntry
+        ? {
+            source: "saved" as const,
+            result: {
+              phrase_type: "word" as const, translation_he: savedEntry.translation_he, alternatives_he: [], lemma: savedEntry.lemma, part_of_speech: "",
+              definition_en: "", example_en: "", example_he: "", ipa: "", forms: [], note: "", word_family: [], key_words: [],
+            },
+          }
+        : undefined,
     staleTime: Infinity,
     gcTime: 30 * 60_000,
     // Only a dropped connection is repeated; a slow or failed AI answer is not (it would double the wait).
@@ -237,6 +264,9 @@ export function TranslationPanel({
             {query.data?.source === "fallback" && (
               <p className="rounded-md bg-warning/15 px-2 py-1.5 text-xs">{t("translate.fallback")}</p>
             )}
+            {(query.data?.fromDevice || query.data?.source === "cache" || query.data?.source === "saved") && query.data?.source !== "reuse" && (
+              <p className="text-xs text-muted-foreground" data-testid="no-ai-note">{t(query.data.source === "saved" ? "translate.fromVocabulary" : "translate.fromMemory")}</p>
+            )}
             {query.data?.source === "reuse" && (
               <div className="rounded-md bg-accent/60 px-2 py-1.5 text-xs" data-testid="reused-translation">
                 <p>{t("translate.reused")}</p>
@@ -286,7 +316,7 @@ export function TranslationPanel({
                 disabled={retranslate.isPending}
                 data-testid="retranslate"
               >
-                <RefreshCw className={cn(retranslate.isPending && "animate-spin")} /> {query.data?.source === "reuse" ? t("translate.inContext") : t("translate.again")}
+                <RefreshCw className={cn(retranslate.isPending && "animate-spin")} /> {query.data?.source === "reuse" || query.data?.source === "saved" ? t("translate.inContext") : t("translate.again")}
               </Button>
             )}
             {r.note && <p dir={textDir(r.note)} className="text-xs text-muted-foreground"><span className="font-medium">{t("translate.note")}: </span>{r.note}</p>}
