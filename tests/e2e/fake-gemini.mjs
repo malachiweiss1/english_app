@@ -75,6 +75,19 @@ function translation(userText, isRetry = false) {
   };
 }
 
+/** Daily reading: every marked word of the list, in order. */
+function dailyWords(userText) {
+  const items = [...userText.matchAll(/(\d+)\. WORD: """([\s\S]*?)"""/g)].map(([, index, word]) => {
+    const lemma = lemmaOf(word);
+    const he = HEBREW[lemma] ?? HEBREW[word.toLowerCase()] ?? `תרגום של ${word}`;
+    return {
+      index: Number(index), phrase_type: "word", translation_he: he, lemma, part_of_speech: "noun",
+      definition_en: `Definition of ${lemma}.`, example_en: `An example with ${lemma}.`, example_he: `דוגמה עם ${he}.`, note: "",
+    };
+  });
+  return { items };
+}
+
 function batch(userText) {
   const count = Number(/Create (\d+)/.exec(userText)?.[1] ?? 3);
   const items = [];
@@ -214,7 +227,12 @@ const server = createServer(async (req, res) => {
   const system = request.systemInstruction?.parts?.[0]?.text ?? "";
   const lastUser = [...(request.contents ?? [])].reverse().find((c) => c.role === "user")?.parts?.[0]?.text ?? "";
   let payload;
-  if (/contextual dictionary/.test(system)) {
+  if (/numbered list of WORDS/.test(system)) payload = dailyWords(lastUser);
+  else if (/PASSAGE they read today/.test(system)) payload = {
+    // Echo the start of the passage so tests can check what was summarised.
+    summary_he: `סיכום הקריאה של היום. הקטע מתחיל ב: ${(/"""([\s\S]*)"""/.exec(lastUser)?.[1] ?? "").trim().slice(0, 30)}`,
+  };
+  else if (/contextual dictionary/.test(system)) {
     const firstUser = (request.contents ?? []).find((c) => c.role === "user")?.parts?.[0]?.text ?? "";
     payload = translation(firstUser, (request.contents ?? []).some((c) => c.role === "model"));
   }

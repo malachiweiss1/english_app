@@ -55,6 +55,8 @@ export function TranslationPanel({
   highlighted = false,
   onTranslated,
   onRemoveHighlight,
+  preset,
+  onSaved,
   onClose,
 }: {
   request: TranslationRequest;
@@ -68,6 +70,10 @@ export function TranslationPanel({
   /** Called once a translation is shown (used to keep phrases highlighted). */
   onTranslated?: () => void;
   onRemoveHighlight?: () => void;
+  /** A translation prepared in advance (daily reading): shown at once, with no request. */
+  preset?: TranslationResult;
+  /** Called when the word is saved to the vocabulary. */
+  onSaved?: (vocabularyId: string, result: TranslationResult) => void;
   onClose: () => void;
 }) {
   const { t } = useT();
@@ -98,6 +104,7 @@ export function TranslationPanel({
     },
     // Remembered on this device: shown instantly, with no request and no AI call.
     initialData: () => {
+      if (preset) return { result: preset, source: "cache" as const, fromDevice: true };
       const remembered = recallTranslation<TranslateResponse["result"]>(request.surface, request.sentence);
       // For a saved word, its saved meaning beats a meaning remembered from another sentence.
       if (!remembered || (savedVocabularyId && remembered.source === "reuse")) return undefined;
@@ -151,6 +158,7 @@ export function TranslationPanel({
       }),
     onSuccess: ({ vocabularyId }, { auto }) => {
       setSavedId(vocabularyId);
+      if (query.data) onSaved?.(vocabularyId, query.data.result);
       // Automatic saves are shown by the panel's own "Saved" state; no toast for every tap.
       if (!auto) toast.success(t("translate.added"));
       invalidateVocabulary();

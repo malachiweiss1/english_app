@@ -77,10 +77,10 @@ test.describe("vocabulary, spaced repetition, XP and goals", () => {
     await expect(page.getByTestId("today-xp")).toContainText(String(saved * 2 + (saved >= 5 ? 20 : 0)));
     // New cards are available for review.
     await expect(page.getByRole("link", { name: "Review now" })).toBeVisible();
-    await expect(challenge.getByTestId("goal-reading_words")).toContainText("Read 1,000 words");
+    await expect(challenge.getByTestId("goal-reading_words")).toContainText("Read 200 words");
     // The database has every update, so no update notice is shown.
     await expect(page.getByTestId("db-update-notice")).toHaveCount(0);
-    await expect(challenge.getByTestId("goal-reading_words")).toContainText("0/1,000");
+    await expect(challenge.getByTestId("goal-reading_words")).toContainText("0/200");
     // Each goal row opens its activity.
     await expect(challenge.getByTestId("goal-new_words")).toHaveAttribute("href", /\/read\//);
     await expect(challenge.getByTestId("goal-translations")).toHaveAttribute("href", "/practice/translation");

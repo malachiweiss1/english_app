@@ -40,7 +40,7 @@ const FILLERS: { en: string; he: string }[] = [
 const norm = (s: string) => s.trim().toLowerCase().replace(/[֑-ׇ]/g, "").replace(/\s+/g, " ");
 
 /** Small deterministic PRNG so a card's options stay the same across re-renders. */
-function seeded(seed: string) {
+export function seeded(seed: string) {
   let h = 2166136261;
   for (let i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), 16777619);
   return () => {
@@ -50,7 +50,7 @@ function seeded(seed: string) {
   };
 }
 
-function shuffle<T>(items: T[], rand: () => number): T[] {
+export function shuffle<T>(items: T[], rand: () => number): T[] {
   const out = [...items];
   for (let i = out.length - 1; i > 0; i--) {
     const j = Math.floor(rand() * (i + 1));

@@ -153,18 +153,26 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
-                },"sentence_pair_dismissals": {
+                },"daily_sessions": {
                   Row: {
-                    "attempt_id": string,"created_at": string,"user_id": string
+                    "book_id": string | null,"book_title": string | null,"created_at": string,"end_loc": NonNullable<Json>,"id": string,"marks": NonNullable<Json>,"practice": Json | null,"session_date": string,"start_loc": NonNullable<Json>,"status": string,"summary_he": string | null,"translations": NonNullable<Json>,"updated_at": string,"user_id": string,"word_count": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "attempt_id": string,"created_at"?: string,"user_id"?: string
+                    "book_id"?: string | null,"book_title"?: string | null,"created_at"?: string,"end_loc": NonNullable<Json>,"id"?: string,"marks"?: NonNullable<Json>,"practice"?: Json | null,"session_date": string,"start_loc": NonNullable<Json>,"status"?: string,"summary_he"?: string | null,"translations"?: NonNullable<Json>,"updated_at"?: string,"user_id"?: string,"word_count"?: number
                   }
                   Update: {
-                    "attempt_id"?: string,"created_at"?: string,"user_id"?: string
+                    "book_id"?: string | null,"book_title"?: string | null,"created_at"?: string,"end_loc"?: NonNullable<Json>,"id"?: string,"marks"?: NonNullable<Json>,"practice"?: Json | null,"session_date"?: string,"start_loc"?: NonNullable<Json>,"status"?: string,"summary_he"?: string | null,"translations"?: NonNullable<Json>,"updated_at"?: string,"user_id"?: string,"word_count"?: number
                   }
-                  Relationships: []
+                  Relationships: [
+                    {
+      foreignKeyName: "daily_sessions_book_id_fkey"
+      columns: ["book_id"]
+isOneToOne: false
+      referencedRelation: "books"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"exercise_attempts": {
                   Row: {
                     "answer": string,"created_at": string,"evaluated_by": string,"exercise_id": string,"exercise_type": string,"feedback": NonNullable<Json>,"id": string,"is_correct": boolean,"local_date": string,"score": number,"user_id": string
@@ -256,6 +264,26 @@ isOneToOne: true
       columns: ["book_id"]
 isOneToOne: false
       referencedRelation: "books"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"sentence_pair_dismissals": {
+                  Row: {
+                    "attempt_id": string,"created_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "attempt_id": string,"created_at"?: string,"user_id"?: string
+                  }
+                  Update: {
+                    "attempt_id"?: string,"created_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "sentence_pair_dismissals_attempt_id_fkey"
+      columns: ["attempt_id"]
+isOneToOne: false
+      referencedRelation: "exercise_attempts"
       referencedColumns: ["id"]
     }
                   ]
@@ -465,6 +493,9 @@ isOneToOne: false
 "evaluate_daily_goals":
 { Args: { "p_user": string }; Returns: undefined
                            },
+"get_daily_state":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
 "get_dashboard":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
@@ -482,14 +513,14 @@ isOneToOne: false
 "rate_exercise_difficulty":
 { Args: { "p_exercise_id": string,"p_rating": string }; Returns: number
                            },
-"record_words_read":
-{ Args: { "p_book_id": string,"p_words": number }; Returns: Json
-                           },
 "reading_heartbeat":
 { Args: { "p_active_seconds": number,"p_book_id": string,"p_pages": number,"p_progress": number,"p_session_id": string }; Returns: Json
                            },
 "record_review":
 { Args: { "p_card_id": string,"p_difficulty": number,"p_due": string,"p_duration_ms"?: number,"p_elapsed_days": number,"p_lapses": number,"p_learning_steps": number,"p_rating": number,"p_reps": number,"p_scheduled_days": number,"p_stability": number,"p_state": number }; Returns: Json
+                           },
+"record_words_read":
+{ Args: { "p_book_id": string,"p_words": number }; Returns: Json
                            },
 "refresh_vocabulary_status":
 { Args: { "p_vocabulary_id": string }; Returns: string

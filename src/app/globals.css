@@ -179,6 +179,13 @@
 .reader-text .w.range {
   background: color-mix(in oklch, var(--primary) 22%, transparent);
 }
+/* Daily reading: a word marked for translation (before translating). */
+.reader-text .w.picked {
+  background: color-mix(in oklch, var(--primary) 18%, transparent);
+  text-decoration: underline dashed;
+  text-decoration-color: var(--primary);
+  text-underline-offset: 0.2em;
+}
 /* "I read up to here" marker (long press). */
 .reader-text .w.marked {
   background: #facc15;

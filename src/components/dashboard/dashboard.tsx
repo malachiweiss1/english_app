@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, BookOpen, CheckCircle2, ChevronRight, Circle, Flame, Layers, Settings, Sparkles, Trophy } from "lucide-react";
+import { AlertTriangle, BookOpen, CalendarCheck, CheckCircle2, ChevronRight, Circle, Flame, Layers, Settings, Sparkles, Trophy } from "lucide-react";
 import { useDashboard, useSignedUrl } from "@/lib/data/hooks";
+import { useDailyState, useDailyTarget } from "@/lib/daily/session";
 import { missingDatabaseUpdates } from "@/lib/data/db-status";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { summarizeGoals, type GoalType } from "@/lib/gamification";
@@ -58,6 +59,7 @@ export function Dashboard() {
       />
 
       <DatabaseUpdateNotice />
+      <DailyCard />
 
       {/* Continue reading */}
       {data.current_book ? (
@@ -312,5 +314,39 @@ function DatabaseUpdateNotice() {
         <li>{t("dbUpdate.step3")}</li>
       </ol>
     </div>
+  );
+}
+
+/** Today's reading: start it, continue it, or see that it is done — with the last summary. */
+function DailyCard() {
+  const { t } = useT();
+  const state = useDailyState();
+  const target = useDailyTarget();
+  // Before the database update the card stays hidden (the update notice explains).
+  if (!state.data) return null;
+  const { session, previous } = state.data;
+  const done = session?.status === "done";
+  const reminder = !session || session.status === "marking" ? previous?.summary_he : null;
+  return (
+    <Link href="/daily" className="block rounded-xl focus-visible:ring-2 focus-visible:ring-ring" data-testid="daily-card">
+      <Card className={cn("p-4 transition-colors hover:bg-accent/40", done ? "border-success/40" : "border-primary/40 bg-primary/5")}>
+        <div className="flex items-center gap-3">
+          {done ? <CheckCircle2 className="size-8 shrink-0 text-success" /> : <CalendarCheck className="size-8 shrink-0 text-primary" />}
+          <div className="min-w-0 flex-1">
+            <p className="font-semibold">{t(done ? "daily.card.done" : session ? "daily.card.continue" : "daily.card.start")}</p>
+            <p className="text-sm text-muted-foreground">
+              {session ? t(`daily.step.${session.status === "done" ? "practice" : session.status}`) : t("daily.card.words", { n: (target.data ?? 200).toLocaleString() })}
+            </p>
+          </div>
+          <ChevronRight className="size-5 shrink-0 text-muted-foreground rtl:rotate-180" />
+        </div>
+        {reminder && (
+          <div className="mt-3 border-t pt-3">
+            <p className="mb-1 text-xs font-medium text-primary">{t("daily.previousTitle")}</p>
+            <p dir="rtl" lang="he" className="line-clamp-3 font-hebrew text-sm">{reminder}</p>
+          </div>
+        )}
+      </Card>
+    </Link>
   );
 }

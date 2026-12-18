@@ -211,3 +211,26 @@ export const recapSchema = z.object({
   })).max(5).describe("Up to 5 English words from the passage that help follow the story, with Hebrew meaning"),
 });
 export type Recap = z.infer<typeof recapSchema>;
+
+// ---------------------------------------------------------------------------
+// Daily reading: all marked words of the day's passage translated in one request,
+// and a short Hebrew summary of the passage for tomorrow.
+// ---------------------------------------------------------------------------
+
+export const dailyWordItem = z.object({
+  index: z.number().int().min(0).max(199).describe("The number of the word in the list"),
+  phrase_type: z.enum(["word", "phrasal_verb", "idiom", "collocation", "phrase"]),
+  translation_he: z.string().min(1).max(300).describe("Hebrew meaning that fits THIS sentence"),
+  lemma: z.string().min(1).max(120).describe("Dictionary form; for a phrasal verb or idiom, the whole expression"),
+  part_of_speech: z.string().max(40),
+  definition_en: z.string().max(300).describe("Short learner-friendly English definition of this sense"),
+  example_en: z.string().max(200).describe("A new, short everyday example sentence with this sense"),
+  example_he: z.string().max(200).describe("Hebrew translation of example_en"),
+  note: z.string().max(300).describe("Short usage note (e.g. part of 'hold in' = להתאפק), or empty string"),
+});
+export const dailyWordsSchema = z.object({ items: z.array(dailyWordItem).max(60) });
+export type DailyWordItem = z.infer<typeof dailyWordItem>;
+
+export const dailySummarySchema = z.object({
+  summary_he: z.string().min(1).max(1500).describe("Hebrew summary of the passage, 3-6 sentences"),
+});

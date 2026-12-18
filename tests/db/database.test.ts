@@ -23,7 +23,7 @@ describe("user bootstrap", () => {
     const goals = await asUser(alice, async (c) =>
       (await c.query("select goal_type, target, xp_reward from public.daily_goals order by sort_order")).rows);
     expect(goals).toEqual([
-      { goal_type: "reading_words", target: 1000, xp_reward: 30 },
+      { goal_type: "reading_words", target: 200, xp_reward: 30 },
       { goal_type: "new_words", target: 5, xp_reward: 20 },
       { goal_type: "reviews", target: 10, xp_reward: 20 },
       { goal_type: "translations", target: 5, xp_reward: 20 },
@@ -215,16 +215,16 @@ describe("reading time", () => {
     const book = await insertBook(user);
     const words = (n: number) => asUser(user, async (c) =>
       (await c.query("select public.record_words_read($1, $2) as r", [book, n])).rows[0].r);
-    expect((await words(600)).today_words).toBe(600);
-    expect((await words(-50)).today_words).toBe(600);
-    const done = await words(500);
-    expect(done.today_words).toBe(1100);
-    expect(done.xp).toBe(30); // the 1,000-word goal
-    expect((await words(50_000)).today_words).toBe(11_100);
+    expect((await words(150)).today_words).toBe(150);
+    expect((await words(-50)).today_words).toBe(150);
+    const done = await words(100);
+    expect(done.today_words).toBe(250);
+    expect(done.xp).toBe(30); // the 200-word goal
+    expect((await words(50_000)).today_words).toBe(10_250);
     const xp = (await pool.query("select count(*)::int as n from public.xp_events where user_id = $1 and source_key like 'reading_words:%'", [user])).rows[0].n;
     expect(xp).toBe(1);
     const goal = await asUser(user, async (c) => (await c.query("select public.get_dashboard() as d")).rows[0].d.goals[0]);
-    expect(goal).toMatchObject({ goal_type: "reading_words", target: 1000, value: 11_100 });
+    expect(goal).toMatchObject({ goal_type: "reading_words", target: 200, value: 10_250 });
     // Another user's book is refused.
     const other = await createUser();
     await expect(asUser(other, (c) => c.query("select public.record_words_read($1, 10)", [book]))).rejects.toThrow(/book not found/);
