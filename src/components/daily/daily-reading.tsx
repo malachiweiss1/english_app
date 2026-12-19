@@ -13,7 +13,7 @@ import {
   dailyKey, openBookForDaily, updateDailySession, useDailyState, useDailyTarget,
   type DailyMark, type DailySession, type DailyTranslation,
 } from "@/lib/daily/session";
-import { apiFetch, queryKeys, requireUserId, useDashboard } from "@/lib/data/hooks";
+import { apiFetch, ApiError, queryKeys, requireUserId, useDashboard } from "@/lib/data/hooks";
 import { useT } from "@/lib/i18n/context";
 import { getDeviceId, writeLocalPosition } from "@/lib/reader/position";
 import { rememberTranslation } from "@/lib/reader/translation-memory";
@@ -239,13 +239,20 @@ function SessionView({ session, previous }: { session: DailySession; previous: D
     try {
       const list = marks;
       const text = passage.data.paragraphs.map((p) => p.content.text).join("\n\n");
-      const res = list.length || !session.summary_he
-        ? await apiFetch<{ translations: (TranslationResult | null)[]; summary_he: string | null }>("/api/daily/prepare", {
-          words: list.map((m) => ({ surface: m.surface, sentence: m.sentence })),
-          passage: session.summary_he ? undefined : text,
-          bookTitle: session.book_title ?? undefined,
-        })
+      const body = {
+        words: list.map((m) => ({ surface: m.surface, sentence: m.sentence })),
+        passage: session.summary_he ? undefined : text,
+        bookTitle: session.book_title ?? undefined,
+      };
+      type Prepared = { translations: (TranslationResult | null)[]; summary_he: string | null };
+      // A dropped connection (common on phones during a longer wait) is tried once more:
+      // words already translated come back from the cache, so only the rest asks the AI.
+      const call = () => apiFetch<Prepared>("/api/daily/prepare", body);
+      const res: Prepared = list.length || !session.summary_he
+        ? await call().catch((e) => (e instanceof ApiError && e.code === "network" ? call() : Promise.reject(e)))
         : { translations: [], summary_he: null };
+      const missed = list.filter((_, i) => !res.translations[i]).length;
+      if (missed) toast.warning(t("daily.someMissed", { n: missed }));
 
       setBusy("saving");
       const next: Record<string, DailyTranslation> = { ...translations };

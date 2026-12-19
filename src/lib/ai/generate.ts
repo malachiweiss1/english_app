@@ -38,6 +38,11 @@ export interface GenerateOptions<T> {
   store: UsageStore;
   config?: AiConfig;
   deps?: GeminiDeps;
+  /**
+   * The schema shown to the model, when it differs from the one used to check the answer
+   * (e.g. a detailed list for the model, checked item by item afterwards).
+   */
+  modelSchema?: z.ZodType;
   /** Try the configured strong model first (falls back to the main model). */
   preferStrong?: boolean;
   /**
@@ -120,7 +125,7 @@ async function generateWith<T>(options: GenerateOptions<T> & { config: AiConfig 
   const { store, feature, config } = options;
   await assertBudget(store, config);
 
-  const jsonSchema = z.toJSONSchema(options.schema, { target: "draft-7" }) as Record<string, unknown>;
+  const jsonSchema = z.toJSONSchema(options.modelSchema ?? options.schema, { target: "draft-7" }) as Record<string, unknown>;
   const onAttempt: GeminiDeps["onAttempt"] = async (a) => {
     await store.record({
       feature,

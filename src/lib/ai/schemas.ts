@@ -217,20 +217,43 @@ export type Recap = z.infer<typeof recapSchema>;
 // and a short Hebrew summary of the passage for tomorrow.
 // ---------------------------------------------------------------------------
 
+/** What the model is asked for (lengths are guidance only: answers are trimmed, never rejected). */
 export const dailyWordItem = z.object({
-  index: z.number().int().min(0).max(199).describe("The number of the word in the list"),
+  index: z.number().int().describe("The number of the word in the list"),
   phrase_type: z.enum(["word", "phrasal_verb", "idiom", "collocation", "phrase"]),
-  translation_he: z.string().min(1).max(300).describe("Hebrew meaning that fits THIS sentence"),
-  lemma: z.string().min(1).max(120).describe("Dictionary form; for a phrasal verb or idiom, the whole expression"),
-  part_of_speech: z.string().max(40),
-  definition_en: z.string().max(300).describe("Short learner-friendly English definition of this sense"),
-  example_en: z.string().max(200).describe("A new, short everyday example sentence with this sense"),
-  example_he: z.string().max(200).describe("Hebrew translation of example_en"),
-  note: z.string().max(300).describe("Short usage note (e.g. part of 'hold in' = להתאפק), or empty string"),
+  translation_he: z.string().describe("Hebrew meaning that fits THIS sentence (short)"),
+  lemma: z.string().describe("Dictionary form; for a phrasal verb or idiom, the whole expression"),
+  part_of_speech: z.string().describe("noun, verb, adjective, ..."),
+  definition_en: z.string().describe("Short learner-friendly English definition of this sense (max ~15 words)"),
+  example_en: z.string().describe("A new, short everyday example sentence with this sense (max ~10 words)"),
+  example_he: z.string().describe("Hebrew translation of example_en"),
+  note: z.string().describe("Very short usage note (e.g. part of 'hold in' = להתאפק), or empty string"),
 });
-export const dailyWordsSchema = z.object({ items: z.array(dailyWordItem).max(60) });
+export const dailyWordsSchema = z.object({ items: z.array(dailyWordItem) });
 export type DailyWordItem = z.infer<typeof dailyWordItem>;
 
+/** The answer as checked: the list must be there; each item is checked on its own. */
+export const dailyWordsAnswer = z.object({ items: z.array(z.unknown()) });
+
+const clip = (max: number) => z.preprocess((v) => (typeof v === "string" ? v.trim().slice(0, max) : v === null || v === undefined ? "" : v), z.string());
+
+/** One item of the answer, forgiving: over-long text is cut, a missing optional field is empty. */
+export const lenientDailyWordItem = z.object({
+  index: z.coerce.number().int().min(0).max(199),
+  phrase_type: z.preprocess((v) => (["word", "phrasal_verb", "idiom", "collocation", "phrase"].includes(v as string) ? v : "word"), z.enum(["word", "phrasal_verb", "idiom", "collocation", "phrase"])),
+  translation_he: clip(300).pipe(z.string().min(1)),
+  lemma: clip(120).pipe(z.string().min(1)),
+  part_of_speech: clip(40),
+  definition_en: clip(300),
+  example_en: clip(200),
+  example_he: clip(200),
+  note: clip(300),
+});
+
+export const dailySummaryAnswer = z.object({
+  summary_he: z.preprocess((v) => (typeof v === "string" ? v.trim().slice(0, 1500) : v), z.string().min(1)),
+});
+
 export const dailySummarySchema = z.object({
-  summary_he: z.string().min(1).max(1500).describe("Hebrew summary of the passage, 3-6 sentences"),
+  summary_he: z.string().describe("Hebrew summary of the passage, 3-6 sentences"),
 });

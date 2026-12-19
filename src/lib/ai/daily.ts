@@ -3,12 +3,12 @@ import type { TypedSupabaseClient } from "@/lib/supabase/server";
 import { normalizeText, normalizeWord } from "@/lib/text/tokenize";
 import { generateStructured, type UsageStore } from "./generate";
 import type { GeminiDeps } from "./gemini";
-import { dailySummarySchema, dailyWordsSchema, translationSchema, type DailyWordItem, type TranslationResult } from "./schemas";
+import { dailySummaryAnswer, dailySummarySchema, dailyWordsAnswer, dailyWordsSchema, lenientDailyWordItem, translationSchema, type DailyWordItem, type TranslationResult } from "./schemas";
 import { tidyTranslation, translationCacheKey, validateTranslateInput } from "./translate";
 
 export const MAX_DAILY_WORDS = 60;
-/** Words per model request: small enough to answer fast, few enough requests for the free per-minute limit. */
-const BATCH_SIZE = 20;
+/** Words per model request: small answers come back fast; the requests run side by side. */
+const BATCH_SIZE = 8;
 export const MAX_SUMMARY_CHARS = 30000;
 
 const WORDS_PROMPT = `You are a precise English-to-Hebrew contextual dictionary for an adult Israeli learner reading an English book.
@@ -82,7 +82,9 @@ export async function translateDailyWords(
   const batches: number[][] = [];
   for (let i = 0; i < missing.length; i += BATCH_SIZE) batches.push(missing.slice(i, i + BATCH_SIZE));
 
-  await Promise.all(batches.map(async (batch) => {
+  // Each request stands alone: one that fails leaves only its own words untranslated
+  // (they can still be tapped while reading). Only when every request fails is it an error.
+  const outcomes = await Promise.allSettled(batches.map(async (batch) => {
     const list = batch
       .map((i, n) => `${n}. WORD: """${inputs[i].selection}"""\n   SENTENCE: """${inputs[i].sentence}"""`)
       .join("\n");
@@ -90,14 +92,21 @@ export async function translateDailyWords(
       feature: "translate",
       system: WORDS_PROMPT,
       messages: [{ role: "user", text: `WORDS (${batch.length}):\n${list}` }],
-      schema: dailyWordsSchema,
+      modelSchema: dailyWordsSchema,
+      schema: dailyWordsAnswer,
       temperature: 0.2,
-      maxOutputTokens: 8192,
+      maxOutputTokens: 4096,
       store,
       deps,
+      // The learner is waiting: short time limits, no repeated slow requests.
+      interactive: true,
     });
     const rows = [];
-    for (const item of data.items) {
+    for (const raw of data.items) {
+      // An item the model got wrong is skipped, not the whole list.
+      const parsed = lenientDailyWordItem.safeParse(raw);
+      if (!parsed.success) continue;
+      const item = parsed.data;
       const i = batch[item.index];
       if (i === undefined || results[i]) continue;
       const result = tidyTranslation(inputs[i].selection, toTranslation(item));
@@ -114,6 +123,8 @@ export async function translateDailyWords(
     }
     if (rows.length) await supabase.from("translation_cache").upsert(rows, { onConflict: "user_id,cache_key", ignoreDuplicates: true });
   }));
+  const failures = outcomes.filter((o): o is PromiseRejectedResult => o.status === "rejected");
+  if (failures.length && failures.length === batches.length) throw failures[0].reason;
   return results;
 }
 
@@ -124,11 +135,13 @@ export async function summarizeDailyPassage(passage: string, bookTitle: string |
     feature: "chat",
     system: SUMMARY_PROMPT,
     messages: [{ role: "user", text: [bookTitle ? `BOOK: ${bookTitle}` : "", `PASSAGE:\n"""${text}"""`].filter(Boolean).join("\n") }],
-    schema: dailySummarySchema,
+    modelSchema: dailySummarySchema,
+    schema: dailySummaryAnswer,
     temperature: 0.3,
-    maxOutputTokens: 1024,
+    maxOutputTokens: 2048,
     store,
     deps,
+    interactive: true,
   });
   return data.summary_he.trim();
 }
