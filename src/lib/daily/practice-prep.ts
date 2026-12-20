@@ -32,6 +32,26 @@ function usePracticeBookChoice(): string | null {
   );
 }
 
+// ---------------------------------------------------------------- the reading practised (this device)
+const READING_KEY = "ej:practiceReading";
+
+/** Practise one reading (a day's, or the second reading of a day): only its words and tasks. */
+export function setPracticeReading(sessionId: string) {
+  localStorage.setItem(READING_KEY, sessionId);
+  bookListeners.forEach((l) => l());
+}
+
+function usePracticeReadingChoice(): string | null {
+  return useSyncExternalStore(
+    (l) => {
+      bookListeners.add(l);
+      return () => bookListeners.delete(l);
+    },
+    () => localStorage.getItem(READING_KEY),
+    () => null,
+  );
+}
+
 export interface PracticeBook {
   id: string;
   title: string;
@@ -44,6 +64,7 @@ export interface PracticeBook {
 export function usePracticeFocus() {
   const daily = useDailyState();
   const chosen = usePracticeBookChoice();
+  const chosenReading = usePracticeReadingChoice();
   const sessions = useQuery({
     queryKey: ["practice-sessions"],
     queryFn: async () => {
@@ -60,8 +81,10 @@ export function usePracticeFocus() {
   for (const s of withWords) if (!books.some((b) => b.id === s.book_id)) books.push({ id: s.book_id!, title: s.book_title ?? "" });
   const bookId = (chosen && books.some((b) => b.id === chosen) ? chosen : null)
     ?? (books.some((b) => b.id === daily.data?.book_id) ? daily.data!.book_id : books[0]?.id ?? null);
-  const focus = withWords.find((s) => s.book_id === bookId) ?? null;
-  return { bookId, books, focus, isLoading: daily.isLoading || sessions.isLoading };
+  // The book's readings with words, newest first; the one chosen, else the latest.
+  const readings = withWords.filter((s) => s.book_id === bookId);
+  const focus = readings.find((s) => s.id === chosenReading) ?? readings[0] ?? null;
+  return { bookId, books, focus, readings, isLoading: daily.isLoading || sessions.isLoading };
 }
 
 // ---------------------------------------------------------------- preparing a day's exercises

@@ -181,7 +181,19 @@ test.describe("daily reading", () => {
     await expect(page.getByTestId("station-complete")).toBeVisible();
     expect(await aiCalls()).toBe(calls);
     await page.goto("/practice");
-    await expect(page.getByTestId("station-fill_blank").getByTestId("station-score")).toHaveText("100%");
+    await expect(page.getByTestId("station-fill_blank").getByTestId("task-progress")).toContainText("100%");
+    await expect(page.getByTestId("station-fill_blank").getByTestId("task-progress")).toContainText("1/1");
+    // The reading's progress: the quiz and this task are at 100% (2 of the 6 required tasks).
+    await expect(page.getByTestId("station-quiz").getByTestId("task-progress")).toContainText("100%");
+    await expect(page.getByTestId("station-translation").getByTestId("task-progress")).toContainText("0%");
+    await expect(page.getByTestId("reading-percent")).toHaveText("33%");
+    await expect(page.getByTestId("reading-left")).toHaveText("2 of 6 tasks at 100% · 4 left to finish");
+    // Flashcards, conversation, free writing and "which is correct" are optional, not in the 100%.
+    const optional = page.getByTestId("optional-stations");
+    for (const key of ["flashcards", "chat", "free_writing", "choose_correct"]) {
+      await expect(optional.getByTestId(`station-${key}`).getByTestId("optional-badge")).toBeVisible();
+      await expect(page.getByTestId("required-stations").getByTestId(`station-${key}`)).toHaveCount(0);
+    }
 
     // English in an exercise: a tap on a word shows its meaning (not saved to the vocabulary).
     await page.getByTestId("station-grammar_correction").click();

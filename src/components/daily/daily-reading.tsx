@@ -17,7 +17,7 @@ import {
 } from "@/lib/daily/session";
 import { queryKeys, requireUserId, useBooks, useVocabularyIndex } from "@/lib/data/hooks";
 import { buildVocabularyMatcher, findExpression } from "@/lib/text/lemma";
-import { prepareDailyPractice, setPracticeBook } from "@/lib/daily/practice-prep";
+import { prepareDailyPractice, setPracticeBook, setPracticeReading } from "@/lib/daily/practice-prep";
 import { useT } from "@/lib/i18n/context";
 import { getDeviceId, writeLocalPosition } from "@/lib/reader/position";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -29,7 +29,7 @@ import { TranslationPanel, type TranslationRequest } from "@/components/reader/t
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Label, NativeSelect } from "@/components/ui/input";
-import { PracticeStations } from "@/components/practice/practice-hub";
+import { PracticeStations, useReadingProgress } from "@/components/practice/practice-hub";
 import { EmptyState, ErrorState, Progress, Skeleton, Spinner } from "@/components/ui/misc";
 import { DailyPractice } from "./daily-practice";
 
@@ -61,6 +61,15 @@ export function DailyReading() {
   );
 }
 
+/** A reading's practice progress on its button: the percentage, or a check when it is all done. */
+function ReadingPercent({ session }: { session: DailySession }) {
+  const progress = useReadingProgress(session.status === "done" || session.status === "practice" ? session : null);
+  if (!progress) return session.status === "done" ? <CircleCheck className="size-4" /> : null;
+  return progress.percent === 100
+    ? <CircleCheck className="size-4" data-testid="reading-tab-done" />
+    : <span className="rounded-full bg-background/25 px-1.5 text-xs tabular-nums" data-testid="reading-tab-percent">{progress.percent}%</span>;
+}
+
 /** Today's readings of the book (more than one after "another daily reading"): each can be opened. */
 function TodaysReadings({ latest, previous, today, target, startQuiz }: {
   latest: DailySession; previous: DailySession | null; today: string; target: number; startQuiz: boolean;
@@ -90,7 +99,7 @@ function TodaysReadings({ latest, previous, today, target, startQuiz }: {
           {readings.map((s) => (
             <Button key={s.id} size="sm" variant={s.id === shown.id ? "default" : "outline"} aria-pressed={s.id === shown.id} onClick={() => setPicked(s.id)}>
               {t("daily.readingN", { n: s.seq ?? 1 })}
-              {s.status === "done" && <CircleCheck className="size-4" />}
+              <ReadingPercent session={s.id === latest.id ? latest : s} />
             </Button>
           ))}
         </div>
@@ -348,6 +357,7 @@ function SessionView({ session, previous, today, target, startQuiz = false }: {
       // In the background: first every exercise of today's words (so the stations open at
       // once), then tomorrow's passage, starting with the next paragraph.
       setPracticeBook(session.book_id);
+      setPracticeReading(session.id);
       queryClient.invalidateQueries({ queryKey: ["practice-sessions"] });
       const bookId = session.book_id;
       const tomorrow = nextDate(today);

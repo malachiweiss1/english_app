@@ -122,6 +122,7 @@ export const en = {
     enHe: "English → Hebrew", heEn: "Hebrew → English", remaining: "{n} left", stale: "This card was already reviewed on another device.",
   },
   practice: {
+    dayProgress: "This reading’s practice", dayDone: "This reading’s practice is complete!", dayDoneHint: "Every required task is at 100%. The optional ones are there if you want more.", tasksLeft: "{done} of {total} tasks at 100% · {left} left to finish", requiredTitle: "Required tasks ({n}) — to reach 100%", optionalTitle: "Optional", optionalHint: "Extra practice: not part of the daily target and not counted in the 100%.", optional: "Optional", chooseReading: "Reading",
     yourSentence: "Your sentence", rightSentence: "The correct sentence", alsoCorrect: "Also correct",
     focusTitle: "Today’s words · {book}", focusHint: "All exercises are about the words you tapped in today’s reading.", focusDone: "{n} done", lastDay: "The practice of the last day you read this book ({date}).", stationProgress: "Answered right: {solved} of {total}", stationComplete: "Every exercise here is answered right — 100%!", backToStations: "Back to the stations", moreExercises: "More exercises", preparingStation: "Preparing",
     title: "Practice", subtitle: "Exercises built from your books and vocabulary.",
@@ -312,6 +313,7 @@ export const he: Messages = {
     enHe: "אנגלית ← עברית", heEn: "עברית ← אנגלית", remaining: "נותרו {n}", stale: "כרטיסייה זו כבר נבחנה במכשיר אחר.",
   },
   practice: {
+    dayProgress: "התרגול של הקריאה הזו", dayDone: "התרגול של הקריאה הזו הושלם!", dayDoneHint: "כל משימות החובה ב-100%. משימות הרשות כאן אם בא לך עוד.", tasksLeft: "{done} מתוך {total} משימות ב-100% · נשארו {left} כדי לסיים", requiredTitle: "משימות חובה ({n}) — כדי להגיע ל-100%", optionalTitle: "רשות", optionalHint: "תרגול נוסף: לא חלק מההספק היומי ולא נספר ב-100%.", optional: "רשות", chooseReading: "קריאה",
     yourSentence: "המשפט שלך", rightSentence: "המשפט הנכון", alsoCorrect: "עוד דרך נכונה",
     focusTitle: "מילות היום · {book}", focusHint: "כל התרגולים על המילים שלחצת עליהן בקריאה היומית.", focusDone: "{n} בוצעו", lastDay: "התרגול של היום האחרון שקראת בספר הזה ({date}).", stationProgress: "נענו נכון: {solved} מתוך {total}", stationComplete: "כל התרגילים כאן נענו נכון — 100%!", backToStations: "חזרה לתחנות", moreExercises: "עוד תרגילים", preparingStation: "בהכנה",
     title: "תרגול", subtitle: "תרגילים שנבנים מהספרים ומאוצר המילים שלך.",
