@@ -1,40 +1,34 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { BookOpen, CalendarCheck, CheckCircle2, Languages, PartyPopper, Sparkles } from "lucide-react";
+import { BookOpen, CalendarCheck, CheckCircle2, CircleCheck, PartyPopper, Sparkles } from "lucide-react";
 import { toast } from "sonner";
-import type { TranslationResult } from "@/lib/ai/schemas";
-import { progressFor, type Block } from "@/lib/books/types";
-import { buildChunk, endMark, markKey, startParagraph, type ParagraphRef } from "@/lib/daily/chunk";
+import { progressFor } from "@/lib/books/types";
+import { endMark, markKey } from "@/lib/daily/chunk";
 import type { DailyWord } from "@/lib/daily/practice";
+import { createPassage, preparePassage, usePreparation } from "@/lib/daily/prepare";
 import {
-  dailyKey, openBookForDaily, updateDailySession, useDailyState, useDailyTarget,
-  type DailyMark, type DailySession, type DailyTranslation,
+  dailyKey, glossaryOf, isGlossKey, mergeDailyTranslations, nextDate, openBookForDaily, readPassage, updateDailySession,
+  useDailyState, useDailyTarget, wordForm,
+  type DailySession, type DailyTranslation, type PassageParagraph,
 } from "@/lib/daily/session";
-import { apiFetch, ApiError, queryKeys, requireUserId, useDashboard } from "@/lib/data/hooks";
+import { queryKeys, requireUserId, useDashboard } from "@/lib/data/hooks";
 import { useT } from "@/lib/i18n/context";
 import { getDeviceId, writeLocalPosition } from "@/lib/reader/position";
-import { rememberTranslation } from "@/lib/reader/translation-memory";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { extractSentence } from "@/lib/text/sentence";
 import { tokenize } from "@/lib/text/tokenize";
-import { saveWord } from "@/lib/vocabulary/save";
 import { cn } from "@/lib/utils";
 import { PageHeader } from "@/components/app/nav";
-import { aiErrorMessage, TranslationPanel, type TranslationRequest } from "@/components/reader/translation-panel";
+import { TranslationPanel, type TranslationRequest } from "@/components/reader/translation-panel";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { EmptyState, ErrorState, Skeleton, Spinner } from "@/components/ui/misc";
+import { EmptyState, ErrorState, Progress, Skeleton, Spinner } from "@/components/ui/misc";
 import { DailyPractice } from "./daily-practice";
 
-interface Paragraph extends ParagraphRef {
-  content: Block;
-  chapter?: string;
-}
-
-const STEPS = ["marking", "reading", "practice"] as const;
+const STEPS = ["reading", "practice"] as const;
 
 export function DailyReading() {
   const { t } = useT();
@@ -44,10 +38,13 @@ export function DailyReading() {
   if (state.isLoading || target.isLoading) return <Skeleton className="h-64" />;
   if (state.isError || !state.data) return <ErrorState message={t("common.error")} onRetry={() => state.refetch()} retryLabel={t("common.retry")} />;
   const { session, previous, today } = state.data;
+  const goal = target.data ?? 200;
   return (
     <div className="space-y-4" data-testid="daily-reading">
-      <PageHeader title={t("daily.title")} subtitle={t("daily.subtitle", { n: (target.data ?? 200).toLocaleString() })} />
-      {session ? <SessionView key={session.id} session={session} previous={previous} /> : <StartScreen today={today} previous={previous} target={target.data ?? 200} />}
+      <PageHeader title={t("daily.title")} subtitle={t("daily.subtitle", { n: goal.toLocaleString() })} />
+      {session
+        ? <SessionView key={session.id} session={session} previous={previous} today={today} target={goal} />
+        : <StartScreen today={today} previous={previous} target={goal} />}
     </div>
   );
 }
@@ -67,6 +64,7 @@ function PreviousSummary({ previous }: { previous: DailySession | null }) {
   );
 }
 
+/** Shown only when no passage was made automatically (e.g. no book yet, or the book is finished). */
 function StartScreen({ today, previous, target }: { today: string; previous: DailySession | null; target: number }) {
   const { t } = useT();
   const queryClient = useQueryClient();
@@ -78,27 +76,11 @@ function StartScreen({ today, previous, target }: { today: string; previous: Dai
     if (!book) return;
     setBusy(true);
     try {
-      const opened = await openBookForDaily(book.id);
-      try {
-        const location = opened.position?.location ?? null;
-        const blocks = location ? (await opened.doc.getSection(location.section)).blocks : undefined;
-        const chunk = await buildChunk((i) => opened.doc.getSection(i), opened.doc.sectionCount, startParagraph(location, blocks), target);
-        if (!chunk) {
-          toast.info(t("daily.bookFinished"));
-          return;
-        }
-        const { error } = await getSupabaseBrowserClient().from("daily_sessions").insert({
-          session_date: today,
-          book_id: opened.id,
-          book_title: opened.title,
-          start_loc: chunk.start as never,
-          end_loc: chunk.end as never,
-          word_count: chunk.words,
-        });
-        // Another device started today's session first: use that one.
-        if (error && error.code !== "23505") throw error;
-      } finally {
-        opened.doc.destroy();
+      const created = await createPassage({ bookId: book.id, date: today, start: "position", target });
+      if (!created) {
+        // Either the book is finished, or the passage was just made elsewhere.
+        const { data } = await getSupabaseBrowserClient().from("daily_sessions").select("id").eq("session_date", today).maybeSingle();
+        if (!data) toast.info(t("daily.bookFinished"));
       }
       await queryClient.invalidateQueries({ queryKey: dailyKey });
     } catch (e) {
@@ -138,7 +120,7 @@ function StartScreen({ today, previous, target }: { today: string; previous: Dai
   );
 }
 
-/** The passage's paragraphs, from the first to the last paragraph of the session. */
+/** The passage's paragraphs, the book mark at its end, and the book's current progress. */
 function usePassage(session: DailySession) {
   return useQuery({
     queryKey: ["daily-passage", session.id],
@@ -147,20 +129,8 @@ function usePassage(session: DailySession) {
       if (!session.book_id) throw new Error("book");
       const opened = await openBookForDaily(session.book_id);
       try {
-        const { start_loc: start, end_loc: end } = session;
-        const paragraphs: Paragraph[] = [];
-        const lastBlocks: Record<number, Block[]> = {};
-        for (let s = start.section; s <= end.section && s < opened.doc.sectionCount; s++) {
-          const section = await opened.doc.getSection(s);
-          lastBlocks[s] = section.blocks;
-          const chapter = [...opened.doc.toc].reverse().find((e) => e.section <= s)?.title ?? section.title;
-          section.blocks.forEach((content, block) => {
-            if (s === start.section && block < start.block) return;
-            if (s === end.section && block > end.block) return;
-            if (content.text.trim()) paragraphs.push({ section: s, block, content, chapter });
-          });
-        }
-        const mark = endMark(end, lastBlocks[end.section] ?? []);
+        const { paragraphs, blocksBySection } = await readPassage(opened.doc, session.start_loc, session.end_loc);
+        const mark = endMark(session.end_loc, blocksBySection[session.end_loc.section] ?? []);
         const progress = progressFor(opened.doc.weights, mark.section, mark.offset);
         return { paragraphs, mark, progress, previousProgress: opened.position?.progress ?? 0 };
       } finally {
@@ -170,39 +140,39 @@ function usePassage(session: DailySession) {
   });
 }
 
-function SessionView({ session, previous }: { session: DailySession; previous: DailySession | null }) {
+/** Tomorrow's passage, once made (it is prepared in the background). */
+function useUpcoming(today: string) {
+  return useQuery({
+    queryKey: ["daily-upcoming", today],
+    queryFn: async () => {
+      const { data } = await getSupabaseBrowserClient()
+        .from("daily_sessions").select("*").gt("session_date", today).order("session_date").limit(1).maybeSingle();
+      return (data as unknown as DailySession | null) ?? null;
+    },
+  });
+}
+
+function SessionView({ session, previous, today, target }: { session: DailySession; previous: DailySession | null; today: string; target: number }) {
   const { t } = useT();
   const queryClient = useQueryClient();
   const passage = usePassage(session);
-  const [marks, setMarks] = useState<DailyMark[]>(session.marks ?? []);
+  const prep = usePreparation(session.id);
+  const upcoming = useUpcoming(today);
+  const upcomingPrep = usePreparation(upcoming.data?.id);
   const [translations, setTranslations] = useState<Record<string, DailyTranslation>>(session.translations ?? {});
   const [request, setRequest] = useState<(TranslationRequest & { key: string }) | null>(null);
-  const [busy, setBusy] = useState<null | "translating" | "saving" | "finishing">(null);
+  const [busy, setBusy] = useState(false);
   const [practising, setPractising] = useState(false);
   const status = session.status;
+  const preparing = status === "marking";
 
-  const refresh = useCallback(() => queryClient.invalidateQueries({ queryKey: dailyKey }), [queryClient]);
-
-  // Marks are saved as they change (a little later), so another device or a reload keeps them.
-  const marksRef = useRef(marks);
-  const dirty = useRef(false);
+  // Still being prepared (e.g. the app was closed meanwhile): continue here. Safe to call twice.
   useEffect(() => {
-    marksRef.current = marks;
-    if (!dirty.current) return;
-    const timer = setTimeout(() => {
-      dirty.current = false;
-      void updateDailySession(session.id, { marks: marksRef.current }).catch(() => undefined);
-    }, 700);
-    return () => clearTimeout(timer);
-  }, [marks, session.id]);
+    if (preparing) void preparePassage(session).catch(() => undefined);
+  }, [preparing, session]);
 
-  const markedKeys = useMemo(() => new Set(marks.map(markKey)), [marks]);
-
-  function wordAt(p: Paragraph, start: number, end: number) {
-    const text = p.content.text;
-    const ctx = extractSentence(text, start, end);
-    return { surface: text.slice(start, end), sentence: ctx.sentence, before: ctx.before };
-  }
+  /** Every word's prepared meaning: stored ones, plus those arriving right now. */
+  const glossary = useMemo(() => ({ ...glossaryOf(translations), ...prep?.glossary }), [translations, prep?.glossary]);
 
   function onTap(event: React.MouseEvent) {
     const span = (event.target as HTMLElement).closest<HTMLElement>(".w");
@@ -211,87 +181,25 @@ function SessionView({ session, previous }: { session: DailySession; previous: D
     const start = Number(span.dataset.s);
     const end = Number(span.dataset.e);
     if (!p) return;
-    const key = markKey({ section: p.section, block: p.block, start });
-    if (status === "marking") {
-      dirty.current = true;
-      setMarks((list) =>
-        list.some((m) => markKey(m) === key)
-          ? list.filter((m) => markKey(m) !== key)
-          : [...list, { section: p.section, block: p.block, start, end, ...wordAt(p, start, end) }],
-      );
-      return;
-    }
-    const w = wordAt(p, start, end);
+    const text = p.content.text;
+    const ctx = extractSentence(text, start, end);
     setRequest({
-      key,
-      surface: w.surface,
-      sentence: w.sentence,
-      before: w.before,
+      key: markKey({ section: p.section, block: p.block, start }),
+      surface: text.slice(start, end),
+      sentence: ctx.sentence,
+      before: ctx.before,
       chapterLabel: p.chapter,
       location: { section: p.section, block: p.block, offset: start },
     });
   }
 
-  /** "Done choosing": every marked word translated in one go, saved, and the passage summarised. */
-  async function prepare() {
-    if (!passage.data) return;
-    setBusy("translating");
-    try {
-      const list = marks;
-      const text = passage.data.paragraphs.map((p) => p.content.text).join("\n\n");
-      const body = {
-        words: list.map((m) => ({ surface: m.surface, sentence: m.sentence })),
-        passage: session.summary_he ? undefined : text,
-        bookTitle: session.book_title ?? undefined,
-      };
-      type Prepared = { translations: (TranslationResult | null)[]; summary_he: string | null };
-      // A dropped connection (common on phones during a longer wait) is tried once more:
-      // words already translated come back from the cache, so only the rest asks the AI.
-      const call = () => apiFetch<Prepared>("/api/daily/prepare", body);
-      const res: Prepared = list.length || !session.summary_he
-        ? await call().catch((e) => (e instanceof ApiError && e.code === "network" ? call() : Promise.reject(e)))
-        : { translations: [], summary_he: null };
-      const missed = list.filter((_, i) => !res.translations[i]).length;
-      if (missed) toast.warning(t("daily.someMissed", { n: missed }));
-
-      setBusy("saving");
-      const next: Record<string, DailyTranslation> = { ...translations };
-      const pending = list.map((m, i) => ({ m, r: res.translations[i] })).filter((x): x is { m: DailyMark; r: TranslationResult } => !!x.r);
-      // A few at a time: quick, without flooding the connection.
-      for (let i = 0; i < pending.length; i += 4) {
-        await Promise.all(pending.slice(i, i + 4).map(async ({ m, r }) => {
-          rememberTranslation(m.surface, m.sentence, { result: r, source: "cache" });
-          const saved = await saveWord({
-            surface: m.surface, translation: r, sentence: m.sentence, bookId: session.book_id,
-            chapterLabel: passage.data?.paragraphs.find((p) => p.section === m.section)?.chapter,
-            location: { section: m.section, block: m.block, offset: m.start },
-          }).catch(() => null);
-          next[markKey(m)] = { ...r, vocabulary_id: saved?.vocabularyId, surface: m.surface, sentence: m.sentence };
-        }));
-      }
-      setTranslations(next);
-      await updateDailySession(session.id, {
-        marks: list,
-        translations: next,
-        status: "reading",
-        ...(res.summary_he ? { summary_he: res.summary_he } : {}),
-      });
-      queryClient.invalidateQueries({ queryKey: queryKeys.vocabularyIndex });
-      queryClient.invalidateQueries({ queryKey: queryKeys.vocabulary });
-      queryClient.invalidateQueries({ queryKey: queryKeys.dashboard });
-      await refresh();
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    } catch (e) {
-      toast.error(aiErrorMessage(t, e));
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  /** "Finished reading": the book's mark moves to the end of the passage and the words count for today. */
+  /**
+   * "Finished reading": the book's mark moves to the end of the passage, the words count for
+   * today, and tomorrow's passage is made and prepared in the background (while practising).
+   */
   async function finishReading() {
     if (!passage.data || !session.book_id) return;
-    setBusy("finishing");
+    setBusy(true);
     try {
       const { mark, progress, previousProgress } = passage.data;
       // Never move the book's mark backwards (e.g. after reading on in the book).
@@ -305,15 +213,28 @@ function SessionView({ session, previous }: { session: DailySession; previous: D
         });
         await getSupabaseBrowserClient().rpc("record_words_read", { p_book_id: session.book_id, p_words: session.word_count });
       }
-      await updateDailySession(session.id, { status: Object.keys(translations).length ? "practice" : "done" });
+      const hasWords = Object.keys(translations).some((k) => !isGlossKey(k));
+      await updateDailySession(session.id, { status: hasWords ? "practice" : "done" });
       queryClient.invalidateQueries({ queryKey: queryKeys.dashboard });
       queryClient.invalidateQueries({ queryKey: queryKeys.book(session.book_id) });
-      await refresh();
+
+      // Tomorrow's passage starts with the next paragraph.
+      const bookId = session.book_id;
+      const tomorrow = nextDate(today);
+      void createPassage({ bookId, date: tomorrow, start: { section: session.end_loc.section, block: session.end_loc.block + 1 }, target })
+        .then(async (next) => {
+          await queryClient.invalidateQueries({ queryKey: ["daily-upcoming", today] });
+          if (next) await preparePassage(next);
+          await queryClient.invalidateQueries({ queryKey: ["daily-upcoming", today] });
+        })
+        .catch(() => undefined);
+
+      await queryClient.invalidateQueries({ queryKey: dailyKey });
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (e) {
       toast.error(e instanceof Error ? e.message : t("common.error"));
     } finally {
-      setBusy(null);
+      setBusy(false);
     }
   }
 
@@ -324,16 +245,23 @@ function SessionView({ session, previous }: { session: DailySession; previous: D
     }
     await updateDailySession(session.id, { status: "done", practice: result }).catch(() => undefined);
     queryClient.invalidateQueries({ queryKey: queryKeys.dashboard });
-    await refresh();
+    await queryClient.invalidateQueries({ queryKey: dailyKey });
     setPractising(false);
   }
 
+  /** Today's words: the ones tapped while reading (saved to the vocabulary). */
   const words: DailyWord[] = useMemo(
     () => Object.entries(translations)
-      .filter(([, r]) => r.surface && r.sentence)
+      .filter(([key, r]) => !isGlossKey(key) && r.surface && r.sentence)
       .map(([key, r]) => ({ key, surface: r.surface!, sentence: r.sentence!, lemma: r.lemma, translation_he: r.translation_he, vocabulary_id: r.vocabulary_id })),
     [translations],
   );
+
+  const tomorrowStatus = upcoming.data
+    ? upcoming.data.status !== "marking" || upcomingPrep?.ready
+      ? <p className="flex items-center gap-1.5 text-sm text-success" data-testid="tomorrow-ready"><CircleCheck className="size-4" /> {t("daily.tomorrowReady")}</p>
+      : <p className="flex items-center gap-1.5 text-sm text-muted-foreground" data-testid="tomorrow-preparing"><Spinner className="size-4" /> {t("daily.tomorrowPreparing", { done: upcomingPrep?.done ?? 0, total: upcomingPrep?.total || "…" })}</p>
+    : null;
 
   if (passage.isLoading) return <Skeleton className="h-96" />;
   if (passage.isError || !passage.data) return <ErrorState message={t("daily.loadError")} onRetry={() => passage.refetch()} retryLabel={t("common.retry")} />;
@@ -348,6 +276,7 @@ function SessionView({ session, previous }: { session: DailySession; previous: D
             {t("daily.skipPractice")}
           </Button>
         )}
+        {tomorrowStatus}
       </>
     );
   }
@@ -362,6 +291,7 @@ function SessionView({ session, previous }: { session: DailySession; previous: D
             {t("daily.doneStats", { words: session.word_count.toLocaleString(), n: words.length })}
             {session.practice?.total ? ` · ${t("daily.practiceScore", { correct: session.practice.correct, total: session.practice.total })}` : ""}
           </p>
+          <div className="flex justify-center">{tomorrowStatus}</div>
         </Card>
         {session.summary_he && (
           <Card className="p-4" data-testid="today-summary">
@@ -378,14 +308,24 @@ function SessionView({ session, previous }: { session: DailySession; previous: D
     );
   }
 
-  const marking = status === "marking";
+  const ready = !preparing || prep?.ready;
   return (
     <>
-      <Steps status={status} />
-      {marking && <PreviousSummary previous={previous} />}
-      <Card className={cn("p-3 text-sm", marking ? "bg-accent/50" : "bg-muted/50")}>
-        {marking ? t("daily.markHint") : t("daily.readHint")}
-      </Card>
+      <Steps status="reading" />
+      <PreviousSummary previous={previous} />
+      {ready ? (
+        <Card className="bg-muted/50 p-3 text-sm" data-testid="daily-ready">{t("daily.readHint")}</Card>
+      ) : (
+        <Card className="space-y-2 bg-accent/50 p-3 text-sm" data-testid="daily-preparing">
+          <p className="flex items-center gap-2">
+            {prep?.running !== false && <Spinner className="size-4" />}
+            {prep?.error
+              ? t(["quota_exceeded", "daily_limit"].includes(prep.error) ? "daily.prepQuota" : "daily.prepStopped")
+              : t("daily.preparing", { done: prep?.done ?? 0, total: prep?.total || "…" })}
+          </p>
+          {prep?.total ? <Progress value={(prep.done / prep.total) * 100} /> : null}
+        </Card>
+      )}
 
       <div className="reader-surface rounded-xl border px-4 py-5">
         <div className="reader-text font-serif text-[1.15rem] leading-[1.75]" onClick={onTap} data-testid="daily-text" lang="en">
@@ -396,7 +336,6 @@ function SessionView({ session, previous }: { session: DailySession; previous: D
               paragraph={p}
               classFor={(start) => {
                 const key = markKey({ section: p.section, block: p.block, start });
-                if (marking) return markedKeys.has(key) ? "picked" : undefined;
                 return cn(translations[key] && "saved", request?.key === key && "active");
               }}
             />
@@ -405,33 +344,24 @@ function SessionView({ session, previous }: { session: DailySession; previous: D
       </div>
 
       <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 rounded-xl border bg-background/95 p-3 shadow-lg backdrop-blur">
-        {marking ? (
-          <div className="flex items-center gap-3">
-            <p className="flex-1 text-sm" data-testid="marked-count">{t("daily.marked", { n: marks.length })}</p>
-            <Button onClick={prepare} disabled={!!busy} data-testid="daily-translate">
-              {busy ? <Spinner /> : <Languages />}
-              {busy === "translating" ? t("daily.translating", { n: marks.length }) : busy === "saving" ? t("daily.saving") : marks.length ? t("daily.translateNow") : t("daily.noWords")}
-            </Button>
-          </div>
-        ) : (
-          <Button className="w-full" size="lg" onClick={finishReading} disabled={!!busy} data-testid="daily-finish-reading">
-            {busy ? <Spinner /> : <CheckCircle2 />} {t("daily.finishedReading")}
-          </Button>
-        )}
+        <Button className="w-full" size="lg" onClick={finishReading} disabled={busy} data-testid="daily-finish-reading">
+          {busy ? <Spinner /> : <CheckCircle2 />} {t("daily.finishedReading")}
+        </Button>
       </div>
 
       {request && (
         <TranslationPanel
           request={request}
           bookId={session.book_id ?? undefined}
-          preset={translations[request.key]}
+          // A word tapped before keeps its saved meaning; any other word has its prepared one.
+          preset={translations[request.key] ?? glossary[wordForm(request.surface)]}
           savedVocabularyId={translations[request.key]?.vocabulary_id}
           onSaved={(vocabularyId, result) => {
-            // Words looked up while reading join today's words (and its practice).
+            // Words looked up while reading become today's words (and its practice).
             if (translations[request.key]) return;
-            const next = { ...translations, [request.key]: { ...result, vocabulary_id: vocabularyId, surface: request.surface, sentence: request.sentence } };
-            setTranslations(next);
-            void updateDailySession(session.id, { translations: next }).catch(() => undefined);
+            const entry = { ...result, vocabulary_id: vocabularyId, surface: request.surface, sentence: request.sentence };
+            setTranslations((all) => ({ ...all, [request.key]: entry }));
+            void mergeDailyTranslations(session.id, { [request.key]: entry }).catch(() => undefined);
           }}
           onClose={() => setRequest(null)}
         />
@@ -440,9 +370,9 @@ function SessionView({ session, previous }: { session: DailySession; previous: D
   );
 }
 
-function Steps({ status }: { status: DailySession["status"] }) {
+function Steps({ status }: { status: "reading" | "practice" }) {
   const { t } = useT();
-  const current = STEPS.indexOf(status as (typeof STEPS)[number]);
+  const current = STEPS.indexOf(status);
   return (
     <ol className="flex gap-2 text-xs" data-testid="daily-steps">
       {STEPS.map((s, i) => (
@@ -459,7 +389,7 @@ function Steps({ status }: { status: DailySession["status"] }) {
 }
 
 /** One paragraph with every word tappable (offsets in data attributes, like the reader). */
-function DailyParagraph({ paragraph, index, classFor }: { paragraph: Paragraph; index: number; classFor: (start: number) => string | undefined }) {
+function DailyParagraph({ paragraph, index, classFor }: { paragraph: PassageParagraph; index: number; classFor: (start: number) => string | undefined }) {
   const tokens = useMemo(() => tokenize(paragraph.content.text), [paragraph.content.text]);
   const children = tokens.map((token) =>
     token.kind !== "word" ? token.text : (

@@ -224,13 +224,11 @@ export const dailyWordItem = z.object({
   translation_he: z.string().describe("Hebrew meaning that fits THIS sentence (short)"),
   lemma: z.string().describe("Dictionary form; for a phrasal verb or idiom, the whole expression"),
   part_of_speech: z.string().describe("noun, verb, adjective, ..."),
-  definition_en: z.string().describe("Short learner-friendly English definition of this sense (max ~15 words)"),
-  example_en: z.string().describe("A new, short everyday example sentence with this sense (max ~10 words)"),
-  example_he: z.string().describe("Hebrew translation of example_en"),
-  note: z.string().describe("Very short usage note (e.g. part of 'hold in' = להתאפק), or empty string"),
+  definition_en: z.string().describe("Very short learner-friendly English definition of this sense (max ~8 words)"),
+  note: z.string().describe("A few words of usage note (e.g. part of 'hold in' = להתאפק), or empty string"),
 });
 export const dailyWordsSchema = z.object({ items: z.array(dailyWordItem) });
-export type DailyWordItem = z.infer<typeof dailyWordItem>;
+export type DailyWordItem = z.infer<typeof dailyWordItem> & { example_en?: string; example_he?: string };
 
 /** The answer as checked: the list must be there; each item is checked on its own. */
 export const dailyWordsAnswer = z.object({ items: z.array(z.unknown()) });

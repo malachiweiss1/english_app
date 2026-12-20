@@ -38,30 +38,31 @@ describe("daily words translation", () => {
         item(3),
       ] });
     };
-    const results = await translateDailyWords(supabase, "u", words(4), store, { fetch, sleep: async () => {} });
+    const results = await translateDailyWords(supabase, words(4), store, { fetch, sleep: async () => {} });
     expect(calls).toBe(1);
     expect(results[0]?.note).toHaveLength(300);
     expect(results[1]?.phrase_type).toBe("word");
     expect(results[2]).toBeNull();
     expect(results[3]?.translation_he).toBe("מילה 3");
-    expect(upserts).toHaveLength(3);
+    // Short answers are not stored as full translations.
+    expect(upserts).toHaveLength(0);
   });
 
-  it("asks in small batches side by side; a failed batch leaves only its own words untranslated", async () => {
+  it("asks 25 words per request, side by side; a failed request leaves only its own words untranslated", async () => {
     const fetch = async (_url: string | URL | Request, init?: RequestInit) => {
       const text = JSON.parse(String(init?.body)).contents[0].parts[0].text as string;
-      if (text.includes('"""w8"""')) return new Response(JSON.stringify({ error: { message: "boom" } }), { status: 500 });
+      if (text.includes('"""w25"""')) return new Response(JSON.stringify({ error: { message: "boom" } }), { status: 500 });
       const n = Number(/WORDS \((\d+)\)/.exec(text)![1]);
       return reply({ items: Array.from({ length: n }, (_, i) => item(i)) });
     };
-    const results = await translateDailyWords(supabase, "u", words(20), store, { fetch, sleep: async () => {} });
-    expect(results.filter(Boolean)).toHaveLength(12); // batches of 8: words 8-15 failed
-    expect(results.slice(8, 16).every((r) => r === null)).toBe(true);
+    const results = await translateDailyWords(supabase, words(30), store, { fetch, sleep: async () => {} });
+    expect(results.filter(Boolean)).toHaveLength(25); // words 25-29 failed
+    expect(results.slice(25).every((r) => r === null)).toBe(true);
   });
 
   it("fails only when every batch fails", async () => {
     const fetch = async () => new Response(JSON.stringify({ error: { message: "boom" } }), { status: 500 });
-    await expect(translateDailyWords(supabase, "u", words(3), store, { fetch, sleep: async () => {} })).rejects.toMatchObject({ code: "upstream_error" });
+    await expect(translateDailyWords(supabase, words(3), store, { fetch, sleep: async () => {} })).rejects.toMatchObject({ code: "upstream_error" });
   });
 
   it("trims an over-long summary instead of rejecting it", async () => {

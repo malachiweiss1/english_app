@@ -9,6 +9,7 @@ import { parseLocation, pickLatestPosition, readLocalPosition, type ReaderLocati
 import type { ParagraphRef } from "./chunk";
 import { DEFAULT_DAILY_WORDS } from "./chunk";
 
+/** marking: the passage is still being prepared (its words and summary); reading: ready. */
 export type DailyStatus = "marking" | "reading" | "practice" | "done";
 
 /** A word the learner marked in today's passage (character offsets in its paragraph). */
@@ -96,4 +97,73 @@ export async function openBookForDaily(bookId: string): Promise<OpenedBook> {
     ? { location, progress: Number(row.progress), mode: row.mode as "text" | "layout", updatedAt: row.updated_at }
     : null;
   return { id: book.id, title: book.title, doc, position: pickLatestPosition(readLocalPosition(book.id), remote) };
+}
+
+// ---------------------------------------------------------------------------
+// Passage text, prepared meanings and session rows
+// ---------------------------------------------------------------------------
+
+export interface PassageParagraph extends ParagraphRef {
+  content: import("@/lib/books/types").Block;
+  chapter?: string;
+}
+
+/** The paragraphs from the first to the last paragraph of a passage, with their chapter titles. */
+export async function readPassage(doc: BookDocument, start: ParagraphRef, end: ParagraphRef) {
+  const paragraphs: PassageParagraph[] = [];
+  const blocksBySection: Record<number, import("@/lib/books/types").Block[]> = {};
+  for (let s = start.section; s <= end.section && s < doc.sectionCount; s++) {
+    const section = await doc.getSection(s);
+    blocksBySection[s] = section.blocks;
+    const chapter = [...doc.toc].reverse().find((e) => e.section <= s)?.title ?? section.title;
+    section.blocks.forEach((content, block) => {
+      if (s === start.section && block < start.block) return;
+      if (s === end.section && block > end.block) return;
+      if (content.text.trim()) paragraphs.push({ section: s, block, content, chapter });
+    });
+  }
+  return { paragraphs, blocksBySection };
+}
+
+/**
+ * `translations` holds two kinds of entries: "g:<word>" — the prepared meaning of every word
+ * of the passage — and "<section>:<block>:<start>" — the words the learner tapped (today's
+ * words, saved to the vocabulary and practised).
+ */
+export const glossKey = (form: string) => `g:${form}`;
+export const isGlossKey = (key: string) => key.startsWith("g:");
+/** The form a word is prepared under: lower case, straight apostrophes. */
+export const wordForm = (surface: string) => surface.trim().toLowerCase().replace(/[’‘]/g, "'");
+
+export function glossaryOf(translations: Record<string, DailyTranslation> | null | undefined): Record<string, TranslationResult> {
+  const out: Record<string, TranslationResult> = {};
+  for (const [key, value] of Object.entries(translations ?? {})) if (isGlossKey(key)) out[key.slice(2)] = value;
+  return out;
+}
+
+const writes = new Map<string, Promise<unknown>>();
+
+/**
+ * Adds entries to a session's `translations` without losing ones written meanwhile (the
+ * background preparation and the reader's own taps both write there): writes from this
+ * device go one after another, each on top of the latest stored value.
+ */
+export function mergeDailyTranslations(id: string, patch: Record<string, DailyTranslation>): Promise<void> {
+  const previous = writes.get(id) ?? Promise.resolve();
+  const next = previous.catch(() => undefined).then(async () => {
+    const supabase = getSupabaseBrowserClient();
+    const { data, error } = await supabase.from("daily_sessions").select("translations").eq("id", id).single();
+    if (error) throw error;
+    const merged = { ...((data.translations as Record<string, DailyTranslation>) ?? {}), ...patch };
+    await updateDailySession(id, { translations: merged });
+  });
+  writes.set(id, next);
+  return next;
+}
+
+/** The calendar day after a "YYYY-MM-DD" date. */
+export function nextDate(date: string): string {
+  const d = new Date(`${date}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
 }

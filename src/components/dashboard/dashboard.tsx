@@ -326,7 +326,8 @@ function DailyCard() {
   if (!state.data) return null;
   const { session, previous } = state.data;
   const done = session?.status === "done";
-  const reminder = !session || session.status === "marking" ? previous?.summary_he : null;
+  // The last summary is the reminder until today's reading is done.
+  const reminder = !session || session.status === "marking" || session.status === "reading" ? previous?.summary_he : null;
   return (
     <Link href="/daily" className="block rounded-xl focus-visible:ring-2 focus-visible:ring-ring" data-testid="daily-card">
       <Card className={cn("p-4 transition-colors hover:bg-accent/40", done ? "border-success/40" : "border-primary/40 bg-primary/5")}>

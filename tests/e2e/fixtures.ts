@@ -43,11 +43,15 @@ export async function login(page: Page, email: string) {
   await page.waitForURL((url) => !url.pathname.startsWith("/login"));
 }
 
-export const test = base.extend<{ user: { id: string; email: string }; authed: Page }>({
+export const test = base.extend<{ user: { id: string; email: string }; authed: Page; dailyPrep: boolean }>({
+  // Background preparation of daily passages makes AI calls of its own, so it is off unless a test
+  // turns it on (tests count AI calls).
+  dailyPrep: [false, { option: true }],
   user: async ({}, use) => {
     await use(await createUser());
   },
-  authed: async ({ page, user }, use) => {
+  authed: async ({ page, user, dailyPrep }, use) => {
+    if (!dailyPrep) await page.addInitScript(() => localStorage.setItem("ej:dailyPrep", "off"));
     await login(page, user.email);
     await use(page);
   },

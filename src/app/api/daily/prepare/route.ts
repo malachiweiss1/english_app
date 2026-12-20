@@ -14,12 +14,13 @@ const body = z.object({
 });
 
 /**
- * Daily reading, "done marking": every marked word translated in its sentence, and the
- * passage summarised in Hebrew. Only the passage and the words are sent — never the book.
+ * Daily reading, prepared ahead: the passage's words (up to 30 per call) translated in their
+ * sentences, and/or the passage summarised in Hebrew. Only the passage and its words are
+ * sent — never the book.
  */
-export const POST = authedRoute(body, async ({ supabase, userId, store }, input) => {
+export const POST = authedRoute(body, async ({ supabase, store }, input) => {
   const [translations, summary] = await Promise.all([
-    translateDailyWords(supabase, userId, input.words, store),
+    translateDailyWords(supabase, input.words, store),
     // The summary is a bonus: a failure there never blocks the translations.
     input.passage
       ? summarizeDailyPassage(input.passage, input.bookTitle, store).catch((e: unknown) => (e instanceof AiError ? null : Promise.reject(e)))
