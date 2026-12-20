@@ -43,7 +43,7 @@ export const en = {
   daily: {
     chooseBook: "Daily book", bookHint: "Each book has its own daily passage and practice; the vocabulary has all your words.",
     stationsTitle: "Practise today’s words", stationsHint: "Every exercise below is about the words you tapped. Come back to them any time — they stay until the next reading.",
-    quiz: "Quick quiz", quizDesc: "Meanings, then each word in its book sentence.",
+    quiz: "Quick quiz", quizDesc: "Meanings, then each word in its book sentence.", quizMissed: "Continue: {n} questions to get right for 100%",
     title: "Today’s reading", subtitle: "About {n} words a day, whole paragraphs",
     previousTitle: "Last time you read", todayFrom: "Today’s passage from",
     how1: "Every word of the passage is translated ahead of time, with a summary.", how2: "Read: a tap on any word shows its meaning instantly, with no AI call.", how3: "Practise the words you tapped. The summary is shown tomorrow as a reminder.",
@@ -120,7 +120,7 @@ export const en = {
     enHe: "English → Hebrew", heEn: "Hebrew → English", remaining: "{n} left", stale: "This card was already reviewed on another device.",
   },
   practice: {
-    focusTitle: "Today’s words · {book}", focusHint: "All exercises are about the words you tapped in today’s reading.", focusDone: "{n} done", lastDay: "The practice of the last day you read this book ({date}).", preparingStation: "Preparing",
+    focusTitle: "Today’s words · {book}", focusHint: "All exercises are about the words you tapped in today’s reading.", focusDone: "{n} done", lastDay: "The practice of the last day you read this book ({date}).", stationProgress: "Answered right: {solved} of {total}", stationComplete: "Every exercise here is answered right — 100%!", backToStations: "Back to the stations", moreExercises: "More exercises", preparingStation: "Preparing",
     title: "Practice", subtitle: "Exercises built from your books and vocabulary.",
     types: {
       translation: "Hebrew → English", fill_blank: "Fill in the blank", grammar_correction: "Grammar correction",
@@ -230,7 +230,7 @@ export const he: Messages = {
   daily: {
     chooseBook: "ספר לקריאה היומית", bookHint: "לכל ספר קטע יומי ותרגול משלו; באוצר המילים מופיעות כל המילים.",
     stationsTitle: "תחנות תרגול על מילות היום", stationsHint: "כל התרגולים כאן על המילים שלחצת עליהן. אפשר לחזור אליהם מתי שרוצים — הם נשארים עד הקריאה הבאה.",
-    quiz: "בוחן מהיר", quizDesc: "פירושים, ואז כל מילה במשפט שלה מהספר.",
+    quiz: "בוחן מהיר", quizDesc: "פירושים, ואז כל מילה במשפט שלה מהספר.", quizMissed: "המשך: עוד {n} שאלות להשלמה ל-100%",
     title: "הקריאה היומית", subtitle: "בערך {n} מילים ביום, בפסקאות שלמות",
     previousTitle: "בפעם הקודמת קראת", todayFrom: "הקטע של היום מתוך",
     how1: "כל המילים בקטע מתורגמות מראש, יחד עם סיכום.", how2: "קוראים: לחיצה על כל מילה מראה מיד את הפירוש, בלי פנייה ל-AI.", how3: "מתרגלים את המילים שלחצת עליהן. הסיכום יוצג מחר כתזכורת.",
@@ -307,7 +307,7 @@ export const he: Messages = {
     enHe: "אנגלית ← עברית", heEn: "עברית ← אנגלית", remaining: "נותרו {n}", stale: "כרטיסייה זו כבר נבחנה במכשיר אחר.",
   },
   practice: {
-    focusTitle: "מילות היום · {book}", focusHint: "כל התרגולים על המילים שלחצת עליהן בקריאה היומית.", focusDone: "{n} בוצעו", lastDay: "התרגול של היום האחרון שקראת בספר הזה ({date}).", preparingStation: "בהכנה",
+    focusTitle: "מילות היום · {book}", focusHint: "כל התרגולים על המילים שלחצת עליהן בקריאה היומית.", focusDone: "{n} בוצעו", lastDay: "התרגול של היום האחרון שקראת בספר הזה ({date}).", stationProgress: "נענו נכון: {solved} מתוך {total}", stationComplete: "כל התרגילים כאן נענו נכון — 100%!", backToStations: "חזרה לתחנות", moreExercises: "עוד תרגילים", preparingStation: "בהכנה",
     title: "תרגול", subtitle: "תרגילים שנבנים מהספרים ומאוצר המילים שלך.",
     types: {
       translation: "עברית ← אנגלית", fill_blank: "השלמת חסר", grammar_correction: "תיקון דקדוק",

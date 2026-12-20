@@ -79,8 +79,9 @@ test.describe("daily reading", () => {
     expect(exercisePrompts).toHaveLength(6);
     for (const p of exercisePrompts) {
       expect(p.user).toContain("TODAY'S READING");
-      expect(p.user).toContain("- bank (גדה)");
-      expect(p.user).toContain("- walk down (ירדה ברגל)");
+      // Words as written in the book, with their meaning there.
+      expect(p.user).toContain("- bank = גדה");
+      expect(p.user).toContain('- walked down (form of "walk down") = ירדה ברגל');
     }
     // Comprehension and writing are about today's passage itself.
     expect(exercisePrompts.filter((p) => p.user.includes("The old house stands by the river"))).toHaveLength(2);
@@ -111,13 +112,31 @@ test.describe("daily reading", () => {
     }
     await expect(page.getByTestId("daily-done")).toContainText("practice 3/4");
     await expect(page.getByTestId("today-summary")).toContainText("סיכום הקריאה של היום");
-    expect((await sessions())[0].practice).toEqual({ correct: 3, total: 4 });
+    const afterQuiz = (await sessions())[0].practice;
+    expect(afterQuiz).toMatchObject({ correct: 3, total: 4 });
+    expect(afterQuiz.missed).toHaveLength(1);
+
+    // Again: only the question missed, until 100%.
+    await expect(page.getByTestId("station-quiz")).toContainText("1 questions to get right");
+    await page.getByTestId("station-quiz").click();
+    await expect(practice.getByText("1 / 1")).toBeVisible();
+    {
+      const question = (await practice.getByTestId("daily-question").innerText()).trim();
+      const isMeaning = question in MEANING;
+      const hint = isMeaning ? "" : await practice.getByText(/^Hint:/).innerText();
+      const target = isMeaning ? question : Object.keys(MEANING).find((w) => hint.includes(MEANING[w]))!;
+      await practice.getByTestId("daily-option").filter({ hasText: new RegExp(`^${isMeaning ? MEANING[target] : target}$`) }).click();
+      await practice.getByTestId("daily-next").click();
+    }
+    await expect(page.getByTestId("daily-done")).toContainText("practice 4/4");
+    expect((await sessions())[0].practice).toEqual({ correct: 4, total: 4, missed: [] });
 
     // The Practice tab: the book's last reading; a tap on a word shows its meaning.
     const calls = await aiCalls();
     await page.goto("/practice");
     await expect(page.getByTestId("practice-book")).toHaveValue(first.book_id);
-    await expect(page.getByTestId("practice-focus")).toContainText("walk down");
+    // The words as written in the book.
+    await expect(page.getByTestId("practice-focus")).toContainText("walked down");
     await expect(page.getByTestId("focus-word-meaning")).toHaveCount(0);
     await page.getByTestId("focus-word").filter({ hasText: "bank" }).click();
     await expect(page.getByTestId("focus-word-meaning")).toHaveText("גדה");
@@ -130,19 +149,41 @@ test.describe("daily reading", () => {
     }
     expect(await aiCalls()).toBe(calls);
 
-    // Exercises stay ready: when the last unanswered one is served, the next batch is made in the background.
+    // A station is completed to 100%: a wrong answer comes back until it is right. No AI needed.
     await db().query(
-      `delete from public.exercises e where e.daily_session_id = $1 and e.type = 'translation'
-         and not exists (select 1 from public.exercise_attempts a where a.exercise_id = e.id)
-         and e.id <> (select min(id::text)::uuid from public.exercises where daily_session_id = $1 and type = 'translation')`,
+      `delete from public.exercises e where e.daily_session_id = $1 and e.type = 'fill_blank'
+         and e.id <> (select min(id::text)::uuid from public.exercises where daily_session_id = $1 and type = 'fill_blank')`,
       [first.id],
     );
     await page.goto("/practice");
-    await page.getByTestId("station-translation").click();
-    await expect(page.getByTestId("exercise")).toBeVisible();
-    const translations = async () => Number((await db().query("select count(*) from public.exercises where daily_session_id = $1 and type = 'translation'", [first.id])).rows[0].count);
-    await expect.poll(translations, { timeout: 20_000 }).toBeGreaterThan(1);
-    expect(await aiCalls()).toBe(calls + 1);
+    await page.getByTestId("station-fill_blank").click();
+    await expect(page.getByTestId("station-progress")).toContainText("Answered right: 0 of 1");
+    const exercise = page.getByTestId("exercise");
+    await exercise.getByRole("button", { name: /^[A-D] fast$/ }).click();
+    await expect(page.getByTestId("feedback")).toBeVisible();
+    await page.getByRole("button", { name: "Next exercise" }).click();
+    await exercise.getByRole("button", { name: /^[A-D] old$/ }).click();
+    await expect(page.getByTestId("station-progress")).toContainText("Answered right: 1 of 1");
+    await page.getByRole("button", { name: "Next exercise" }).click();
+    await expect(page.getByTestId("station-complete")).toBeVisible();
+    expect(await aiCalls()).toBe(calls);
+    await page.goto("/practice");
+    await expect(page.getByTestId("station-fill_blank").getByTestId("station-score")).toHaveText("100%");
+
+    // English in an exercise: a tap on a word shows its meaning (not saved to the vocabulary).
+    await page.getByTestId("station-grammar_correction").click();
+    await page.getByTestId("tappable-word").first().click();
+    await expect(page.getByTestId("translation-panel").getByTestId("translation-he")).toBeVisible();
+    await expect(page.getByTestId("add-to-vocabulary")).toBeVisible();
+    await page.getByTestId("translation-panel").getByRole("button", { name: "Close", exact: true }).click();
+
+    // A double tap on a word opens its full panel, with its forms.
+    await page.goto("/practice");
+    await page.getByTestId("focus-word").filter({ hasText: "bank" }).dblclick();
+    await expect(page.getByTestId("translation-panel").getByTestId("word-forms")).toContainText("banks");
+    await expect(page.getByTestId("translation-panel").getByTestId("translation-he")).toHaveText("גדה");
+    await page.getByTestId("translation-panel").getByRole("button", { name: "Close", exact: true }).click();
+
     // Flashcards start with the day's words (both directions).
     await page.goto("/vocabulary/review");
     await expect(page.getByTestId("review-mode-today")).toHaveAttribute("aria-pressed", "true");

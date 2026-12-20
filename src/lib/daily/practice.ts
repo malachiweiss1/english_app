@@ -56,3 +56,6 @@ export function buildDailyQuestions(words: DailyWord[], seed: string): DailyQues
 
   return [...shuffle(meaning, rand), ...shuffle(cloze, rand)];
 }
+
+/** A question's identity across rounds (the same word asked the same way). */
+export const questionKey = (q: DailyQuestion) => `${q.kind}:${q.word.key}`;

@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { BookOpenCheck, Brush, CheckCheck, CircleCheck, Languages, Layers, ListChecks, MessagesSquare, PencilLine, SpellCheck2, TextCursorInput } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { TranslationPanel } from "@/components/reader/translation-panel";
 import { dailyWordsOf, type DailySession } from "@/lib/daily/session";
 import { prepareDailyPractice, setPracticeBook, useExercisePrep, usePracticeFocus } from "@/lib/daily/practice-prep";
 import { useDashboard, useStats } from "@/lib/data/hooks";
@@ -26,16 +27,25 @@ export const PRACTICE_ITEMS = [
   { key: "flashcards", href: "/vocabulary/review", icon: Layers, color: "text-chart-3 bg-chart-3/15" },
 ] as const;
 
-/** Answered exercises per type, among those made for one day's words. */
+/** Per type: exercises answered right out of those made for one day's words (at the learner's level). */
 function useFocusProgress(focusId: string | undefined) {
   return useQuery({
     queryKey: ["focus-progress", focusId],
     enabled: !!focusId,
     queryFn: async () => {
-      const { data } = await getSupabaseBrowserClient()
-        .from("exercises").select("type, exercise_attempts(id)").eq("daily_session_id", focusId!);
-      const counts: Record<string, number> = {};
-      for (const row of data ?? []) counts[row.type] = (counts[row.type] ?? 0) + (row.exercise_attempts?.length ?? 0);
+      const supabase = getSupabaseBrowserClient();
+      const [{ data }, { data: levels }] = await Promise.all([
+        supabase.from("exercises").select("type, difficulty, exercise_attempts(is_correct)").eq("daily_session_id", focusId!),
+        supabase.from("skill_levels").select("skill, level"),
+      ]);
+      const level = (type: string) => Math.min(5, Math.max(1, Math.round(Number(levels?.find((l) => l.skill === type)?.level ?? 2))));
+      const counts: Record<string, { solved: number; total: number }> = {};
+      for (const row of data ?? []) {
+        if (row.difficulty !== level(row.type)) continue;
+        const c = (counts[row.type] ??= { solved: 0, total: 0 });
+        c.total++;
+        if (row.exercise_attempts?.some((a) => a.is_correct)) c.solved++;
+      }
       return counts;
     },
   });
@@ -64,6 +74,20 @@ export function PracticeStations({ focus, onQuiz, accuracy }: {
     else next.add(key);
     return next;
   });
+  // A double tap opens the word's full panel: meaning, explanation and every form.
+  const [detail, setDetail] = useState<string | null>(null);
+  const lastTap = useRef<{ key: string; at: number } | null>(null);
+  const tap = (key: string, now: number) => {
+    if (lastTap.current?.key === key && now - lastTap.current.at < 400) {
+      lastTap.current = null;
+      setOpen((all) => new Set(all).add(key));
+      setDetail(key);
+      return;
+    }
+    lastTap.current = { key, at: now };
+    toggle(key);
+  };
+  const detailWord = detail ? words.find((w) => w.key === detail) : undefined;
   // Opening a station practises this reading's book.
   const choose = () => focus?.book_id && setPracticeBook(focus.book_id);
   const due = (dash?.due_reviews ?? 0) + (dash?.new_cards_available ?? 0);
@@ -80,17 +104,28 @@ export function PracticeStations({ focus, onQuiz, accuracy }: {
               <li key={w.key}>
                 <button
                   type="button"
-                  onClick={() => toggle(w.key)}
+                  onClick={(e) => tap(w.key, e.timeStamp)}
                   aria-expanded={open.has(w.key)}
                   className="inline-flex items-center gap-1.5 rounded-full border bg-background px-2.5 py-0.5 text-sm hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
                   data-testid="focus-word"
                 >
-                  <span lang="en">{w.lemma}</span>
+                  <span lang="en">{w.surface}</span>
                   {open.has(w.key) && <span dir="rtl" lang="he" className="font-hebrew text-xs text-primary" data-testid="focus-word-meaning">{w.translation_he}</span>}
                 </button>
               </li>
             ))}
           </ul>
+          {detailWord && focus && (
+            <TranslationPanel
+              request={{ surface: detailWord.surface, sentence: detailWord.sentence }}
+              preset={focus.translations[detailWord.key]}
+              savedVocabularyId={detailWord.vocabulary_id}
+              bookId={focus.book_id ?? undefined}
+              defaultExpanded
+              noAutoSave
+              onClose={() => setDetail(null)}
+            />
+          )}
         </Card>
       )}
       <ul className="grid gap-3 sm:grid-cols-2">
@@ -102,7 +137,9 @@ export function PracticeStations({ focus, onQuiz, accuracy }: {
                   <span className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-primary/12 text-primary"><ListChecks className="size-6" /></span>
                   <div className="min-w-0 flex-1 text-start">
                     <p className="font-semibold">{t("daily.quiz")}</p>
-                    <p className="text-sm text-muted-foreground">{t("daily.quizDesc")}</p>
+                    <p className="text-sm text-muted-foreground">
+                      {focus.practice?.missed?.length ? t("daily.quizMissed", { n: focus.practice.missed.length }) : t("daily.quizDesc")}
+                    </p>
                   </div>
                   {focus.practice?.total ? <Badge variant="secondary"><CircleCheck className="size-3.5" /> {focus.practice.correct}/{focus.practice.total}</Badge> : null}
                 </Card>
@@ -115,7 +152,8 @@ export function PracticeStations({ focus, onQuiz, accuracy }: {
         )}
         {PRACTICE_ITEMS.map(({ key, href, icon: Icon, color }) => {
           const acc = accuracy?.get(key);
-          const done = progress.data?.[key] ?? 0;
+          const station = progress.data?.[key];
+          const done = station?.solved ?? 0;
           const making = prep?.[key as keyof typeof prep] === "making" || prep?.[key as keyof typeof prep] === "waiting";
           return (
             <li key={key}>
@@ -127,7 +165,11 @@ export function PracticeStations({ focus, onQuiz, accuracy }: {
                     <p className="text-sm text-muted-foreground">{t(`practice.descriptions.${key}`)}</p>
                   </div>
                   {making && <Spinner className="size-4 text-muted-foreground" aria-label={t("practice.preparingStation")} />}
-                  {done > 0 && <Badge variant="secondary"><CircleCheck className="size-3.5" /> {t("practice.focusDone", { n: done })}</Badge>}
+                  {station && done > 0 && (
+                    <Badge variant={done === station.total ? "default" : "secondary"} data-testid="station-score">
+                      <CircleCheck className="size-3.5" /> {done === station.total ? "100%" : `${done}/${station.total}`}
+                    </Badge>
+                  )}
                   {done === 0 && acc && <Badge variant="secondary">{Math.round(acc.avg_score)}%</Badge>}
                   {key === "flashcards" && due > 0 && <Badge>{due}</Badge>}
                 </Card>

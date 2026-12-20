@@ -20,6 +20,7 @@ import { Card } from "@/components/ui/card";
 import { Label, NativeSelect, Textarea } from "@/components/ui/input";
 import { Badge, EmptyState, ErrorState, Progress, Spinner } from "@/components/ui/misc";
 import { aiErrorMessage } from "@/components/reader/translation-panel";
+import { TappableEnglish, TappableHost } from "./tappable-english";
 import { speak, canSpeak } from "@/lib/reader/speech";
 
 interface ClientExercise {
@@ -77,9 +78,14 @@ export function ExerciseRunner({ type }: { type: ExerciseType }) {
   const [showHint, setShowHint] = React.useState(false);
   const [noPassage, setNoPassage] = React.useState(false);
   const served = React.useRef<string[]>([]);
+  const solvedHere = React.useRef(new Set<string>());
+
+  // A daily reading's station: its progress to 100%, and whether it is complete.
+  const [station, setStation] = React.useState<{ solved: number; total: number } | null>(null);
+  const [complete, setComplete] = React.useState(false);
 
   const next = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (more?: boolean) => {
       setNoPassage(false);
       let extra: Record<string, unknown> = {};
       if (focus) {
@@ -88,10 +94,13 @@ export function ExerciseRunner({ type }: { type: ExerciseType }) {
           if (sessionText.current?.id !== focus.id) sessionText.current = { id: focus.id, text: await loadSessionText(focus).catch(() => "") };
           if (sessionText.current.text) extra = { passage: sessionText.current.text.slice(0, 12000) };
         }
-        const { exercise } = await apiFetch<{ exercise: ClientExercise }>("/api/exercises/next", {
-          type, bookId: focus.book_id, excludeIds: served.current.slice(-50), dailySessionId: focus.id, ...extra,
+        // Only the exercise just shown is skipped: one answered wrong comes back after the others.
+        const res = await apiFetch<{ exercise: ClientExercise | null; progress: { solved: number; total: number } }>("/api/exercises/next", {
+          type, bookId: focus.book_id, excludeIds: served.current.slice(-1), dailySessionId: focus.id, more: more === true, ...extra,
         });
-        return exercise;
+        setStation(res.progress);
+        setComplete(!res.exercise);
+        return res.exercise;
       }
       const useBookId = needsBook || type === "translation" || type === "free_writing" ? effectiveBookId || null : null;
       if (needsBook) {
@@ -124,6 +133,10 @@ export function ExerciseRunner({ type }: { type: ExerciseType }) {
     mutationFn: (value: string) => apiFetch<SubmitResult>("/api/exercises/submit", { exerciseId: exercise!.id, answer: value }),
     onSuccess: (res) => {
       setResult(res);
+      if (focus && res.isCorrect && exercise && !solvedHere.current.has(exercise.id)) {
+        solvedHere.current.add(exercise.id);
+        setStation((p) => (p ? { ...p, solved: Math.min(p.total, p.solved + 1) } : p));
+      }
       queryClient.invalidateQueries({ queryKey: queryKeys.dashboard });
       queryClient.invalidateQueries({ queryKey: ["stats"] });
     },
@@ -195,6 +208,25 @@ export function ExerciseRunner({ type }: { type: ExerciseType }) {
     <div className="mx-auto max-w-2xl">
       {header}
       {bookPicker}
+      {focus && station && station.total > 0 && (
+        <div className="mb-4 space-y-1" data-testid="station-progress">
+          <div className="flex justify-between text-xs text-muted-foreground">
+            <span>{t("practice.stationProgress", { solved: station.solved, total: station.total })}</span>
+            <span>{Math.round((station.solved / station.total) * 100)}%</span>
+          </div>
+          <Progress value={(station.solved / station.total) * 100} />
+        </div>
+      )}
+      {!next.isPending && complete && (
+        <Card className="space-y-3 p-6 text-center" data-testid="station-complete">
+          <CheckCircle2 className="mx-auto size-10 text-success" />
+          <p className="text-lg font-semibold">{t("practice.stationComplete")}</p>
+          <div className="flex flex-wrap justify-center gap-2">
+            <Button asChild variant="outline"><Link href="/practice">{t("practice.backToStations")}</Link></Button>
+            <Button onClick={() => next.mutate(true)} data-testid="station-more">{t("practice.moreExercises")}</Button>
+          </div>
+        </Card>
+      )}
 
       {next.isPending && (
         <Card className="flex items-center justify-center gap-3 p-10 text-muted-foreground" aria-live="polite">
@@ -224,6 +256,7 @@ export function ExerciseRunner({ type }: { type: ExerciseType }) {
           </div>
 
           <PromptView prompt={prompt} showHint={showHint} />
+          <TappableHost />
 
           {!result && (
             <AnswerInput
@@ -280,14 +313,14 @@ function PromptView({ prompt, showHint }: { prompt: ExercisePrompt; showHint: bo
     case "fill_blank":
       return (
         <div className="space-y-2">
-          <p className="font-serif text-xl leading-relaxed">{prompt.sentence}</p>
+          <TappableEnglish text={prompt.sentence} className="font-serif text-xl leading-relaxed" />
           {showHint && <p dir="rtl" lang="he" className="text-sm text-muted-foreground">{prompt.hint_he}</p>}
         </div>
       );
     case "grammar_correction":
       return (
         <div className="space-y-2">
-          <p className="font-serif text-xl leading-relaxed">{prompt.incorrect}</p>
+          <TappableEnglish text={prompt.incorrect} className="font-serif text-xl leading-relaxed" />
           {showHint && <p className="text-sm text-muted-foreground">{prompt.hint}</p>}
         </div>
       );
@@ -302,21 +335,21 @@ function PromptView({ prompt, showHint }: { prompt: ExercisePrompt; showHint: bo
             <Badge variant="outline">{prompt.part_of_speech}</Badge>
           </div>
           <p dir="rtl" lang="he" className="text-muted-foreground">{prompt.translation_he}</p>
-          <p className="text-sm text-muted-foreground">{prompt.definition_en}</p>
-          <p className="font-medium">{prompt.instruction}</p>
+          <TappableEnglish text={prompt.definition_en} className="text-sm text-muted-foreground" />
+          <TappableEnglish text={prompt.instruction} className="font-medium" />
         </div>
       );
     case "reading_comprehension":
       return (
         <div className="space-y-1">
           {prompt.book_title && <p className="text-xs text-muted-foreground">{prompt.book_title}</p>}
-          <p className="text-lg font-medium leading-relaxed">{prompt.question}</p>
+          <TappableEnglish text={prompt.question} className="text-lg font-medium leading-relaxed" />
         </div>
       );
     case "free_writing":
       return (
         <div className="space-y-2">
-          <p className="text-lg font-medium leading-relaxed">{prompt.task}</p>
+          <TappableEnglish text={prompt.task} className="text-lg font-medium leading-relaxed" />
           <p className="text-sm text-muted-foreground">{t("practice.wordRange", { min: prompt.min_words, max: prompt.max_words })}</p>
           {showHint && prompt.tips.length > 0 && (
             <ul className="list-inside list-disc text-sm text-muted-foreground">{prompt.tips.map((tip) => <li key={tip}>{tip}</li>)}</ul>

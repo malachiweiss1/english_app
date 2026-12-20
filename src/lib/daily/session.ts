@@ -37,9 +37,16 @@ export interface DailySession {
   marks: DailyMark[];
   translations: Record<string, DailyTranslation>;
   summary_he: string | null;
-  practice: { correct: number; total: number } | null;
+  practice: DailyPracticeResult | null;
   /** Multi-word expressions of the passage ("lay down"); null until prepared. */
   phrases?: DailyPhrase[] | null;
+}
+
+/** The day's quiz: right answers (first try) out of all questions, and the questions still to get right. */
+export interface DailyPracticeResult {
+  correct: number;
+  total: number;
+  missed?: string[];
 }
 
 /** A multi-word expression as written in the passage, and its meaning there. */

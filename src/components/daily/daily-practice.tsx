@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, Check, X } from "lucide-react";
-import { buildDailyQuestions, type DailyQuestion, type DailyWord } from "@/lib/daily/practice";
+import { buildDailyQuestions, questionKey, type DailyQuestion, type DailyWord } from "@/lib/daily/practice";
 import { queryKeys } from "@/lib/data/hooks";
 import { useT } from "@/lib/i18n/context";
 import { scheduleReview, type CardRow } from "@/lib/srs/fsrs";
@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Progress, Spinner } from "@/components/ui/misc";
+import { TappableEnglish, TappableHost } from "@/components/practice/tappable-english";
 
 type QueueItem = DailyQuestion & { retry?: boolean };
 
@@ -20,10 +21,20 @@ type QueueItem = DailyQuestion & { retry?: boolean };
  * A wrong answer comes back once at the end. The first answer to each meaning also counts
  * as a flashcard review (right = Good, wrong = Again), so the words keep their schedule.
  */
-export function DailyPractice({ words, seed, onDone }: { words: DailyWord[]; seed: string; onDone: (result: { correct: number; total: number }) => void }) {
+export function DailyPractice({ words, seed, only, onDone }: {
+  words: DailyWord[];
+  seed: string;
+  /** Ask only these questions (the ones missed before), to complete the quiz. */
+  only?: string[];
+  onDone: (result: { correct: number; total: number; missed: string[] }) => void;
+}) {
   const { t } = useT();
   const queryClient = useQueryClient();
-  const questions = useMemo(() => buildDailyQuestions(words, seed), [words, seed]);
+  const questions = useMemo(() => {
+    const all = buildDailyQuestions(words, seed);
+    return only?.length ? all.filter((q) => only.includes(questionKey(q))) : all;
+  }, [words, seed, only]);
+  const missed = useRef(new Set<string>());
   const [queue, setQueue] = useState<QueueItem[]>(questions);
   const [index, setIndex] = useState(0);
   const [chosen, setChosen] = useState<number | null>(null);
@@ -73,7 +84,10 @@ export function DailyPractice({ words, seed, onDone }: { words: DailyWord[]; see
     setChosen(i);
     const right = i === q.correct;
     if (!q.retry && right) setCorrect((c) => c + 1);
-    if (!right && !q.retry) setQueue((list) => [...list, { ...q, retry: true }]);
+    if (!right && !q.retry) {
+      missed.current.add(questionKey(q));
+      setQueue((list) => [...list, { ...q, retry: true }]);
+    }
     if (q.kind === "meaning" && !q.retry) void review(q.word, right).catch(() => undefined);
     setTimeout(() => nextRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }), 50);
   }
@@ -81,7 +95,7 @@ export function DailyPractice({ words, seed, onDone }: { words: DailyWord[]; see
   function next() {
     if (index + 1 >= queue.length) {
       setFinished(true);
-      onDone({ correct, total: questions.length });
+      onDone({ correct, total: questions.length, missed: [...missed.current] });
       return;
     }
     setChosen(null);
@@ -92,7 +106,7 @@ export function DailyPractice({ words, seed, onDone }: { words: DailyWord[]; see
     return (
       <Card className="p-5 text-center">
         <p className="mb-3">{t("daily.noPractice")}</p>
-        <Button onClick={() => onDone({ correct: 0, total: 0 })}>{t("common.continue")}</Button>
+        <Button onClick={() => onDone({ correct: 0, total: 0, missed: [] })}>{t("common.continue")}</Button>
       </Card>
     );
   }
@@ -102,6 +116,7 @@ export function DailyPractice({ words, seed, onDone }: { words: DailyWord[]; see
   const answered = chosen !== null;
   return (
     <Card className="space-y-4 p-4" data-testid="daily-practice">
+      <TappableHost />
       <div className="space-y-1">
         <div className="flex justify-between text-xs text-muted-foreground">
           <span>{t(q.kind === "meaning" ? "daily.qMeaning" : "daily.qCloze")}</span>
@@ -118,7 +133,7 @@ export function DailyPractice({ words, seed, onDone }: { words: DailyWord[]; see
       ) : (
         <div className="space-y-1">
           <p dir="ltr" lang="en" className="font-serif text-lg leading-relaxed" data-testid="daily-question">
-            {q.before}<span className="mx-0.5 inline-block min-w-16 border-b-2 border-primary text-center">{answered ? q.options[q.correct] : "\u00a0"}</span>{q.after}
+            <TappableEnglish text={q.before} inline /><span className="mx-0.5 inline-block min-w-16 border-b-2 border-primary text-center">{answered ? q.options[q.correct] : "\u00a0"}</span><TappableEnglish text={q.after} inline />
           </p>
           <p dir="rtl" lang="he" className="font-hebrew text-sm text-muted-foreground">{t("daily.hint")}: {q.word.translation_he}</p>
         </div>

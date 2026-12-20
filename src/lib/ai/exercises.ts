@@ -95,7 +95,7 @@ export async function findReusableExercise(
 ): Promise<ClientExercise | null> {
   let query = supabase
     .from("exercises")
-    .select("id, type, difficulty, prompt, source_book_id, source_progress, created_at, exercise_attempts(score, created_at)")
+    .select("id, type, difficulty, prompt, source_book_id, source_progress, created_at, exercise_attempts(score, is_correct, created_at)")
     .eq("type", type)
     .order("created_at", { ascending: true })
     .limit(60);
@@ -116,6 +116,14 @@ export async function findReusableExercise(
   // Unanswered exercises are reused only at the learner's current level (e.g. after "Too easy").
   const fresh = rows.find((r) => r.exercise_attempts.length === 0 && r.difficulty === level);
   if (fresh) return toClient(fresh, false);
+
+  // A daily reading's station is completed to 100%: what was not answered right comes back now.
+  if (options.dailySessionId) {
+    const isUnsolved = (r: (typeof rows)[number]) => r.difficulty === level && !r.exercise_attempts.some((a) => a.is_correct);
+    // Another one first; the one just shown again only when it is the last one left.
+    const unsolved = rows.find(isUnsolved) ?? (data ?? []).find(isUnsolved);
+    return unsolved ? toClient(unsolved, true) : null;
+  }
 
   const twoDaysAgo = Date.now() - 2 * 86400_000;
   const retry = rows.find((r) => {
@@ -198,14 +206,17 @@ Respond only with JSON matching the schema.`;
 
 function generationPrompt(type: ExerciseType, ctx: LearnerContext, options: NextExerciseOptions, count: number): string {
   const daily = ctx.words.some((w) => w.daily);
-  const vocabLines = ctx.words.length
+  // A daily word as met in the book: its form there ("made"), its base form, and its meaning there.
+  const dailyLine = (w: LearnerContext["words"][number]) =>
+    `- ${w.word}${w.word.toLowerCase() !== w.lemma.toLowerCase() ? ` (form of "${w.lemma}")` : ""} = ${w.translation_he}${w.sentence ? ` — in the book: "${w.sentence.slice(0, 160)}"` : ""}`;
+  const vocabLines = daily ? ctx.words.map(dailyLine).join("\n") : ctx.words.length
     ? ctx.words.map((w) => `- ${w.lemma} (${w.translation_he})${w.sentence ? ` — seen in: "${w.sentence.slice(0, 160)}"` : ""}`).join("\n")
     : "- (no saved vocabulary yet: use useful high-frequency words for this level)";
   const parts = [
     `Learner level: ${LEVEL_DESCRIPTIONS[ctx.level]} (difficulty ${ctx.level}/5).`,
     ctx.weaknesses.length ? `Recurring weaknesses to target: ${ctx.weaknesses.join(", ")}.` : "",
     daily
-      ? `Words the learner met in TODAY'S READING. Every item must practise one or two of THESE words (spread the items across them; active usage over recognition); do not build items around other words:\n${vocabLines}`
+      ? `Words the learner met in TODAY'S READING, as written in the book, with their Hebrew meaning THERE. Every item must practise one or two of THESE words (spread the items across them; active usage over recognition); do not build items around other words. Use each word in the sense it has in the book. Whenever an item names a word with a Hebrew meaning (target_word with translation_he, a hint), give the word as written in the book together with that meaning — never a base form with a meaning that belongs to another form (not "make" = "שימשו כ" when the book has "made" = "שימשו כ"):\n${vocabLines}`
       : `Learner's vocabulary (prioritise these words, active usage over recognition):\n${vocabLines}`,
     ctx.sentences.length ? `Sentences from books the learner read (use for themes and context):\n${ctx.sentences.map((s) => `- "${s.slice(0, 200)}"`).join("\n")}` : "",
   ];
@@ -221,7 +232,7 @@ function generationPrompt(type: ExerciseType, ctx: LearnerContext, options: Next
       parts.push(`Create ${count} English sentences that each contain exactly one or two realistic grammar mistakes typical for Hebrew speakers (prefer the learner's weaknesses). Use the learner's vocabulary where natural. corrected is the minimal correction.`);
       break;
     case "sentence_construction":
-      parts.push(`Create ${count} sentence-construction tasks, each with a different target word from the learner's vocabulary (use the dictionary form). instruction asks for an original sentence on a concrete everyday or book-related topic.`);
+      parts.push(`Create ${count} sentence-construction tasks, each with a different target word from the learner's vocabulary (${daily ? "as written in the book, with translation_he = its meaning there" : "use the dictionary form"}). instruction asks for an original sentence on a concrete everyday or book-related topic.`);
       break;
     case "reading_comprehension":
       parts.push(`Create ${count} multiple-choice comprehension questions about the PASSAGE below from "${options.bookTitle ?? "the book"}". ${options.dailySessionId ? "The passage is what the learner read today." : "The passage is everything up to where the learner stopped reading."} Ask ONLY about events and facts stated in the passage; never mention or hint at anything that may happen later in the book. Mix literal and inference questions; options must be plausible.\nPASSAGE:\n"""${(options.passage ?? "").slice(-7000)}"""`);
@@ -369,19 +380,34 @@ export async function prepareDailyExercises(
   return (await generateExerciseBatch(supabase, userId, type, options, store, deps)).length;
 }
 
+/** A daily reading's station: how many of its exercises (at the learner's level) were answered right. */
+export async function dailyStationProgress(supabase: TypedSupabaseClient, type: ExerciseType, dailySessionId: string) {
+  const [{ data }, skill] = await Promise.all([
+    supabase.from("exercises").select("difficulty, exercise_attempts(is_correct)").eq("type", type).eq("daily_session_id", dailySessionId).limit(200),
+    supabase.from("skill_levels").select("level").eq("skill", type).maybeSingle(),
+  ]);
+  const rows = (data ?? []).filter((r) => r.difficulty === levelOf(skill.data?.level));
+  return { solved: rows.filter((r) => r.exercise_attempts.some((a) => a.is_correct)).length, total: rows.length };
+}
+
 export async function getNextExercise(
   supabase: TypedSupabaseClient,
   userId: string,
   type: ExerciseType,
-  options: NextExerciseOptions,
+  options: NextExerciseOptions & { more?: boolean },
   store: UsageStore,
   excludeIds: string[] = [],
   deps?: GeminiDeps,
-): Promise<ClientExercise> {
+): Promise<ClientExercise | null> {
   const reusable = await findReusableExercise(supabase, type, options, excludeIds);
   if (reusable) {
     await markServed(supabase, reusable.id);
     return reusable;
+  }
+  // Every exercise of the daily reading's station is answered right: done, unless more are asked for.
+  if (options.dailySessionId && !options.more) {
+    const progress = await dailyStationProgress(supabase, type, options.dailySessionId);
+    if (progress.total > 0) return null;
   }
   const batch = await generateExerciseBatch(supabase, userId, type, options, store, deps);
   const first = batch[0];

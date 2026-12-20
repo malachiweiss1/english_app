@@ -78,7 +78,7 @@ test.describe("AI exercises, evaluation and adaptive tracking", () => {
 
   test("sentence construction and free writing get structured AI feedback", async ({ authed: page }) => {
     await page.goto("/practice/sentence_construction");
-    await expect(page.getByText("resilient", { exact: true })).toBeVisible();
+    await expect(page.getByTestId("exercise").locator("p.text-2xl", { hasText: "resilient" })).toBeVisible();
     await page.getByLabel("Your answer").fill("My grandmother is a resilient woman who never gives up.");
     await page.getByRole("button", { name: "Submit" }).click();
     await expect(page.getByTestId("feedback").getByText("Score: 88/100")).toBeVisible();

@@ -8,7 +8,7 @@ import { BookOpen, CalendarCheck, CheckCircle2, CircleCheck, PartyPopper, Sparkl
 import { toast } from "sonner";
 import { progressFor } from "@/lib/books/types";
 import { endMark, markKey } from "@/lib/daily/chunk";
-import type { DailyWord } from "@/lib/daily/practice";
+import { buildDailyQuestions, type DailyWord } from "@/lib/daily/practice";
 import { createPassage, preparePassage, usePreparation } from "@/lib/daily/prepare";
 import {
   dailyKey, dailyWordsOf, glossaryOf, phraseRanges, phrasesOf, setDailyBook, mergeDailyTranslations, nextDate, openBookForDaily, readPassage, updateDailySession,
@@ -225,6 +225,14 @@ function SessionView({ session, previous, today, target, startQuiz = false }: {
   const phraseList = useMemo(() => Object.keys(phrases), [phrases]);
   /** Today's words: the ones tapped while reading (saved to the vocabulary). */
   const words: DailyWord[] = useMemo(() => dailyWordsOf({ translations }), [translations]);
+  const fullQuiz = useMemo(() => buildDailyQuestions(words, session.id).length, [words, session.id]);
+  // The questions still to get right (none: the whole quiz). Fixed when a round starts.
+  const pendingMissed = session.practice?.missed?.length && session.practice.total === fullQuiz ? session.practice.missed : undefined;
+  const [quizOnly, setQuizOnly] = useState<string[] | undefined>(startQuiz ? pendingMissed : undefined);
+  const startQuizRound = () => {
+    setQuizOnly(pendingMissed);
+    setPractising(true);
+  };
 
   function onTap(event: React.MouseEvent) {
     const span = (event.target as HTMLElement).closest<HTMLElement>(".w");
@@ -295,10 +303,17 @@ function SessionView({ session, previous, today, target, startQuiz = false }: {
     }
   }
 
-  async function finishPractice(result: { correct: number; total: number }) {
-    // The best result of the day's quiz is kept.
-    if (result.total && (!session.practice || result.correct / result.total >= session.practice.correct / Math.max(1, session.practice.total))) {
-      await updateDailySession(session.id, { practice: result }).catch(() => undefined);
+  /**
+   * The quiz continues where it was left: after a round with mistakes, the next round asks only
+   * the questions missed, until every question was answered right (100%).
+   */
+  async function finishPractice(result: { correct: number; total: number; missed: string[] }) {
+    if (result.total) {
+      const practice = quizOnly
+        ? { total: fullQuiz, correct: fullQuiz - result.missed.length, missed: result.missed }
+        : { total: result.total, correct: result.correct, missed: result.missed };
+      await updateDailySession(session.id, { practice }).catch(() => undefined);
+      queryClient.invalidateQueries({ queryKey: ["practice-sessions"] });
     }
     queryClient.invalidateQueries({ queryKey: queryKeys.dashboard });
     await queryClient.invalidateQueries({ queryKey: dailyKey });
@@ -320,7 +335,7 @@ function SessionView({ session, previous, today, target, startQuiz = false }: {
     return (
       <>
         <Steps status="practice" />
-        <DailyPractice words={words} seed={session.id} onDone={finishPractice} />
+        <DailyPractice words={words} seed={session.id} only={quizOnly} onDone={finishPractice} />
         <Button variant="link" className="w-full text-muted-foreground" onClick={() => setPractising(false)} data-testid="skip-practice">
           {t("common.back")}
         </Button>
@@ -345,7 +360,7 @@ function SessionView({ session, previous, today, target, startQuiz = false }: {
           <section className="space-y-2">
             <h2 className="font-semibold">{t("daily.stationsTitle")}</h2>
             <p className="text-sm text-muted-foreground">{t("daily.stationsHint")}</p>
-            <PracticeStations focus={{ ...session, translations }} onQuiz={() => setPractising(true)} />
+            <PracticeStations focus={{ ...session, translations }} onQuiz={startQuizRound} />
           </section>
         )}
         {session.summary_he && (

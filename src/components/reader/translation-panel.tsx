@@ -57,6 +57,8 @@ export function TranslationPanel({
   onRemoveHighlight,
   preset,
   autoSave = false,
+  noAutoSave = false,
+  defaultExpanded = false,
   onSaved,
   onClose,
 }: {
@@ -75,6 +77,10 @@ export function TranslationPanel({
   preset?: TranslationResult;
   /** Expressions are saved automatically too, like single words (daily reading). */
   autoSave?: boolean;
+  /** Never saved automatically (words looked up while practising). */
+  noAutoSave?: boolean;
+  /** Opens with the word's forms shown (the expanded panel). */
+  defaultExpanded?: boolean;
   /** Called when the word is saved to the vocabulary. */
   onSaved?: (vocabularyId: string, result: TranslationResult) => void;
   onClose: () => void;
@@ -221,18 +227,18 @@ export function TranslationPanel({
   const autoSaved = useRef<string | null>(null);
   const mutateSave = save.mutate;
   useEffect(() => {
-    if (!r || isSentence || !(singleWord || autoSave) || savedVocabularyId || autoSaved.current === resetKey) return;
+    if (!r || isSentence || noAutoSave || !(singleWord || autoSave) || savedVocabularyId || autoSaved.current === resetKey) return;
     autoSaved.current = resetKey;
     mutateSave({ auto: true });
-  }, [r, isSentence, singleWord, autoSave, savedVocabularyId, resetKey, mutateSave]);
+  }, [r, isSentence, noAutoSave, singleWord, autoSave, savedVocabularyId, resetKey, mutateSave]);
 
   // "Expand": a taller panel with every form of the word. A short meaning (daily reading, a
   // meaning reused from another sentence) has no forms: the full entry is fetched once.
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(defaultExpanded);
   const [prevExpandKey, setPrevExpandKey] = useState(resetKey);
   if (prevExpandKey !== resetKey) {
     setPrevExpandKey(resetKey);
-    setExpanded(false);
+    setExpanded(defaultExpanded);
   }
   const needsFull = expanded && !!r && !isSentence && !(r.word_family?.length > 0);
   const full = useQuery({
