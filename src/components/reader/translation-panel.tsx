@@ -60,6 +60,7 @@ export function TranslationPanel({
   noAutoSave = false,
   defaultExpanded = false,
   onSaved,
+  onExpression,
   onClose,
 }: {
   request: TranslationRequest;
@@ -83,6 +84,11 @@ export function TranslationPanel({
   defaultExpanded?: boolean;
   /** Called when the word is saved to the vocabulary. */
   onSaved?: (vocabularyId: string, result: TranslationResult) => void;
+  /**
+   * A tapped word turned out to be part of an expression ("dry" of "dry goods"): the reader can
+   * widen the selection to the whole expression (returns true), which is then saved instead.
+   */
+  onExpression?: (result: TranslationResult) => boolean;
   onClose: () => void;
 }) {
   const { t } = useT();
@@ -229,8 +235,9 @@ export function TranslationPanel({
   useEffect(() => {
     if (!r || isSentence || noAutoSave || !(singleWord || autoSave) || savedVocabularyId || autoSaved.current === resetKey) return;
     autoSaved.current = resetKey;
+    if (singleWord && countWords(r.lemma) > 1 && onExpression?.(r)) return;
     mutateSave({ auto: true });
-  }, [r, isSentence, noAutoSave, singleWord, autoSave, savedVocabularyId, resetKey, mutateSave]);
+  }, [r, isSentence, noAutoSave, singleWord, autoSave, savedVocabularyId, resetKey, mutateSave, onExpression]);
 
   // "Expand": a taller panel with every form of the word. A short meaning (daily reading, a
   // meaning reused from another sentence) has no forms: the full entry is fetched once.

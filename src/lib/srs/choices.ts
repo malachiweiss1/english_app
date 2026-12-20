@@ -16,6 +16,8 @@ export interface ChoiceWord {
 export function cardPair(w: ChoiceWord): { en: string; he: string } {
   const surface = (w.word ?? w.lemma).trim();
   if (surface.toLowerCase() === w.lemma.trim().toLowerCase()) return { en: w.lemma, he: w.translation_he };
+  // "dry" saved for "dry goods" (older entries): the meaning belongs to the expression.
+  if (/\s/.test(w.lemma.trim()) && !/\s/.test(surface)) return { en: w.lemma.trim(), he: w.translation_he };
   const family = Array.isArray(w.word_family) ? (w.word_family as { form?: unknown; translation_he?: unknown }[]) : [];
   const base = family.find((f) => typeof f.form === "string" && f.form.trim().toLowerCase() === w.lemma.trim().toLowerCase());
   if (base && typeof base.translation_he === "string" && base.translation_he.trim()) return { en: w.lemma, he: base.translation_he.trim() };

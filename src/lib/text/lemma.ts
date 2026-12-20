@@ -1,4 +1,4 @@
-import { normalizeWord, type Token } from "./tokenize";
+import { normalizeWord, tokenize, type Token } from "./tokenize";
 
 /**
  * Lightweight, dictionary-free lemma candidates used to recognise inflected forms of
@@ -108,10 +108,12 @@ export function buildVocabularyMatcher(entries: VocabularyMatcherEntry[]) {
 
   for (const entry of entries) {
     const forms = [entry.word, entry.lemma, ...(entry.forms ?? [])].map(normalizeWord).filter(Boolean);
+    // An expression ("dry goods") is matched only as a whole, never by one of its words.
+    const expression = /\s/.test(entry.lemma.trim());
     for (const form of forms) {
       const parts = form.split(/\s+/);
       if (parts.length > 1) phrases.push({ words: parts, id: entry.id });
-      else if (!single.has(form)) single.set(form, entry.id);
+      else if (!expression && !single.has(form)) single.set(form, entry.id);
     }
   }
   phrases.sort((a, b) => b.words.length - a.words.length);
@@ -153,4 +155,43 @@ export function buildVocabularyMatcher(entries: VocabularyMatcherEntry[]) {
   }
 
   return { matchWord, matchTokens, size: single.size + phrases.length };
+}
+
+/**
+ * Where a multi-word expression ("dry goods", "walk down") stands in a text around a tapped
+ * word: the character range of its words, written in any form ("walked down"), when they are
+ * next to each other and include the tapped word. Null when the expression is not there as such.
+ */
+export function findExpression(text: string, tappedStart: number, expression: string): { start: number; end: number } | null {
+  const parts = expression.split(/\s+/).map(normalizeWord).filter(Boolean);
+  if (parts.length < 2) return null;
+  const words = tokenize(text).filter((t): t is Extract<Token, { kind: "word" }> => t.kind === "word");
+  const tapped = words.findIndex((w) => w.start <= tappedStart && tappedStart < w.end);
+  if (tapped < 0) return null;
+  for (let first = Math.max(0, tapped - parts.length + 1); first <= tapped; first++) {
+    if (first + parts.length > words.length) break;
+    const ok = parts.every((part, k) => lemmaCandidates(words[first + k].text).includes(part));
+    if (ok) return { start: words[first].start, end: words[first + parts.length - 1].end };
+  }
+  return null;
+}
+
+/**
+ * The text to keep for a saved word: when a single tapped word is part of an expression
+ * ("dry" of "dry goods"), the whole expression as written in the sentence; else the word.
+ */
+export function expressionSurface(surface: string, sentence: string | null | undefined, lemma: string): string {
+  const word = surface.trim();
+  if (/\s/.test(word) || !/\s/.test(lemma.trim()) || !sentence) return word;
+  const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  for (const m of sentence.matchAll(new RegExp(`(?<![\\p{L}'’])${escaped}(?![\\p{L}'’])`, "giu"))) {
+    const found = findExpression(sentence, m.index ?? 0, lemma);
+    if (found) return sentence.slice(found.start, found.end);
+  }
+  return word;
+}
+
+/** True when a saved entry is an expression although its stored word is one of its words. */
+export function isExpression(lemma: string): boolean {
+  return /\s/.test(lemma.trim());
 }

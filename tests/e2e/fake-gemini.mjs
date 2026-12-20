@@ -57,6 +57,14 @@ function translation(userText, isRetry = false) {
   // Context-dependent meaning, so tests can verify context-aware caching.
   let he = HEBREW[lemma] ?? HEBREW[selection.toLowerCase()] ?? `תרגום של ${selection}`;
   if (lemma === "bank" && /money|account/i.test(sentence)) he = "בנק";
+  // One word of an expression: the model answers for the whole expression ("walked" of "walked down").
+  if (selection.toLowerCase() === "walked" && /walked down/i.test(sentence)) {
+    return {
+      phrase_type: "phrasal_verb", translation_he: "ירדה ברגל", alternatives_he: [], lemma: "walk down", part_of_speech: "phrasal verb",
+      definition_en: "To walk to a lower place.", example_en: "She walked down the hill.", example_he: "היא ירדה ברגל מהגבעה.",
+      ipa: "", forms: [], note: "", word_family: [],
+    };
+  }
   return {
     phrase_type: isSentence ? "sentence" : words.length > 1 ? "phrase" : "word",
     translation_he: he,

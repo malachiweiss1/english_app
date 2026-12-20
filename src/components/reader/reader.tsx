@@ -16,7 +16,7 @@ import { useT } from "@/lib/i18n/context";
 import { ActiveTimeCounter } from "@/lib/reader/active-time";
 import { parseLocation, pickLatestPosition, readLocalPosition, type ReaderLocation, type StoredPosition } from "@/lib/reader/position";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
-import { buildVocabularyMatcher } from "@/lib/text/lemma";
+import { buildVocabularyMatcher, findExpression } from "@/lib/text/lemma";
 import { countWords } from "@/lib/text/tokenize";
 import { addPassage, listPassages, passageAt, passageKeysBySection, removePassage, type Passage } from "@/lib/reader/translated-passages";
 import { extractSentence } from "@/lib/text/sentence";
@@ -28,6 +28,7 @@ import { ErrorState, SegmentedControl, Spinner } from "@/components/ui/misc";
 import { PdfLayoutPage, type LayoutWordHit } from "./pdf-layout-page";
 import { RecapDialog } from "./recap-dialog";
 import { TextSection, type ActiveRange } from "./text-section";
+import type { TranslationResult } from "@/lib/ai/schemas";
 import { TranslationPanel, type TranslationRequest } from "./translation-panel";
 
 const HEARTBEAT_MS = 30_000;
@@ -81,7 +82,8 @@ export function Reader({ bookId }: { bookId: string }) {
   /** The learner's explicit "read up to here" mark. Only this drives progress. */
   const [marker, setMarker] = useState<ReaderLocation | null>(null);
   /** range: the paragraph text it covers (text mode), so translated passages stay highlighted. */
-  const [request, setRequest] = useState<(TranslationRequest & { vocabId?: string; range?: ActiveRange }) | null>(null);
+  /** preset: a meaning already known (an expression found from one of its words): no new request. */
+  const [request, setRequest] = useState<(TranslationRequest & { vocabId?: string; range?: ActiveRange; preset?: TranslationResult }) | null>(null);
   const [active, setActive] = useState<ActiveRange | null>(null);
   const [passages, setPassages] = useState<Passage[]>([]);
   const [passagesBook, setPassagesBook] = useState<string | null>(null);
@@ -578,7 +580,7 @@ export function Reader({ bookId }: { bookId: string }) {
     const req = buildRequest(sec, b, s, e);
     if (req) {
       setActive({ section: sec, block: b, start: s, end: e });
-      setRequest({ ...req, vocabId: span.dataset.v });
+      setRequest({ ...req, vocabId: span.dataset.v, range: { section: sec, block: b, start: s, end: e } });
     }
   }
 
@@ -906,6 +908,22 @@ export function Reader({ bookId }: { bookId: string }) {
             if (book && r && countWords(request.surface) > 1 && !passages.some((p) => p.section === r.section && p.block === r.block && p.start === r.start && p.end === r.end)) {
               setPassages(addPassage(book.id, r));
             }
+          }}
+          preset={request.preset}
+          autoSave={!!request.preset}
+          onExpression={(result) => {
+            // "dry" of "dry goods": the whole expression is marked and saved as one.
+            const r = request.range;
+            const block = r ? loaded[r.section]?.blocks[r.block] : undefined;
+            if (!r || !block) return false;
+            const found = findExpression(block.text, r.start, result.lemma);
+            if (!found || (found.start === r.start && found.end === r.end)) return false;
+            const req = buildRequest(r.section, r.block, found.start, found.end);
+            if (!req) return false;
+            const range = { section: r.section, block: r.block, ...found };
+            setActive(range);
+            setRequest({ ...req, range, preset: result });
+            return true;
           }}
           onRemoveHighlight={() => {
             if (book && request.range) setPassages(removePassage(book.id, request.range));

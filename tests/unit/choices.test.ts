@@ -43,3 +43,11 @@ describe("cardPair and shortOption", () => {
     expect(shortOption("(רק הסבר)")).toBe("(רק הסבר)");
   });
 });
+
+
+describe("cardPair for an expression saved from one word", () => {
+  it("asks the expression, not the single word", async () => {
+    const { cardPair } = await import("@/lib/srs/choices");
+    expect(cardPair({ id: "1", word: "dry", lemma: "dry goods", translation_he: "מוצרי טקסטיל" })).toEqual({ en: "dry goods", he: "מוצרי טקסטיל" });
+  });
+});

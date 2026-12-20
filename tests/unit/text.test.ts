@@ -109,3 +109,30 @@ describe("buildVocabularyMatcher", () => {
     expect([...matches.entries()]).toEqual([[2, "2"], [3, "2"], [4, "2"]]);
   });
 });
+
+
+describe("expressions from one tapped word", () => {
+  it("finds the expression around the tapped word, in any form", async () => {
+    const { findExpression, expressionSurface } = await import("@/lib/text/lemma");
+    const text = "The merchant was the proprietor of a dry goods shop.";
+    const at = text.indexOf("dry");
+    expect(findExpression(text, at, "dry goods")).toEqual({ start: at, end: at + "dry goods".length });
+    expect(findExpression(text, text.indexOf("goods"), "dry goods")).toEqual({ start: at, end: at + "dry goods".length });
+    const walked = "Every morning Anna walked down to the bank.";
+    expect(walked.slice(...Object.values(findExpression(walked, walked.indexOf("walked"), "walk down")!) as [number, number])).toBe("walked down");
+    // Not there as such: no expression.
+    expect(findExpression("The land was dry and the goods were wet.", 13, "dry goods")).toBeNull();
+    expect(expressionSurface("dry", text, "dry goods")).toBe("dry goods");
+    expect(expressionSurface("dry", "The towel is dry.", "dry goods")).toBe("dry");
+    expect(expressionSurface("bank", walked, "bank")).toBe("bank");
+  });
+
+  it("an expression saved from one of its words colours only the whole expression", async () => {
+    const { buildVocabularyMatcher } = await import("@/lib/text/lemma");
+    const { tokenize } = await import("@/lib/text/tokenize");
+    const m = buildVocabularyMatcher([{ id: "x", word: "dry", lemma: "dry goods", forms: ["dry"] }]);
+    const tokens = tokenize("A dry goods shop. The towel is dry.");
+    const matched = [...m.matchTokens(tokens).keys()];
+    expect(matched).toEqual([1, 2]);
+  });
+});

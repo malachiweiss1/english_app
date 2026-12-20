@@ -1,5 +1,6 @@
 "use client";
 
+import { expressionSurface } from "@/lib/text/lemma";
 import { useQuery } from "@tanstack/react-query";
 import { getBookFile, openBookDocument } from "@/lib/books";
 import type { BookDocument } from "@/lib/books/types";
@@ -102,7 +103,7 @@ export async function setDailyBook(bookId: string) {
 export function dailyWordsOf(session: Pick<DailySession, "translations"> | null | undefined): DailyWord[] {
   return Object.entries(session?.translations ?? {})
     .filter(([key, r]) => !isGlossKey(key) && r.surface && r.sentence)
-    .map(([key, r]) => ({ key, surface: r.surface!, sentence: r.sentence!, lemma: r.lemma, translation_he: r.translation_he, vocabulary_id: r.vocabulary_id }));
+    .map(([key, r]) => ({ key, surface: expressionSurface(r.surface!, r.sentence, r.lemma ?? ""), sentence: r.sentence!, lemma: r.lemma, translation_he: r.translation_he, vocabulary_id: r.vocabulary_id }));
 }
 
 export async function updateDailySession(id: string, patch: Partial<Omit<DailySession, "id">>) {

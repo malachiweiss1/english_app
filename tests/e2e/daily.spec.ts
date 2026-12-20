@@ -246,6 +246,18 @@ test.describe("daily reading", () => {
     page.on("request", (r) => { if (/\/api\/translate/.test(r.url())) requests++; });
     await page.getByTestId("daily-another").click();
     await expect(page.getByTestId("daily-seq")).toHaveText("Reading 2 today");
+
+    // Started by mistake: it can be cancelled (it is tomorrow's again), then started again.
+    await expect(page.getByTestId("today-readings").getByRole("button")).toHaveCount(2);
+    await page.getByTestId("today-readings").getByRole("button", { name: /Reading 1/ }).click();
+    await expect(page.getByTestId("daily-done")).toBeVisible();
+    await page.getByTestId("today-readings").getByRole("button", { name: /Reading 2/ }).click();
+    await page.getByTestId("daily-undo-another").click();
+    await expect(page.getByTestId("daily-done")).toBeVisible();
+    await expect(page.getByTestId("today-readings")).toHaveCount(0);
+    await expect.poll(async () => (await sessions()).map((s) => [s.id, s.seq, s.session_date.getTime() > first.session_date.getTime()])).toEqual([[first.id, 1, false], [tomorrow.id, 1, true]]);
+    await page.getByTestId("daily-another").click();
+    await expect(page.getByTestId("daily-seq")).toHaveText("Reading 2 today");
     await expect(page.getByTestId("daily-ready")).toBeVisible();
     await expect(page.getByTestId("previous-summary")).toBeVisible();
     const moved = (await sessions()).find((s) => s.id === tomorrow.id);

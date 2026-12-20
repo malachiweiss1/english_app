@@ -1,5 +1,6 @@
 "use client";
 
+import { expressionSurface } from "@/lib/text/lemma";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { requireUserId } from "@/lib/data/hooks";
 import type { TranslationResult } from "@/lib/ai/schemas";
@@ -24,6 +25,8 @@ export async function saveWord(input: SaveWordInput): Promise<{ vocabularyId: st
   const userId = await requireUserId();
   const t = input.translation;
   const lemma = t.lemma.trim().slice(0, 200);
+  // "dry" tapped in "dry goods": the expression is what is saved, not the single word.
+  const surface = expressionSurface(input.surface, input.sentence, lemma);
   const translation = t.translation_he.trim().slice(0, 500);
   // The book sentence is stored once, as an occurrence ("Source"), not repeated as an example.
   const examples = t.example_en ? [{ en: t.example_en, he: t.example_he, source: "ai" }] : [];
@@ -34,13 +37,13 @@ export async function saveWord(input: SaveWordInput): Promise<{ vocabularyId: st
   let created = true;
   const row = {
     user_id: userId,
-    word: input.surface.trim().slice(0, 200),
+    word: surface.slice(0, 200),
     lemma,
     part_of_speech: t.part_of_speech?.slice(0, 40) || null,
     translation_he: translation,
     definition_en: t.definition_en?.slice(0, 1000) || null,
     ipa: t.ipa?.slice(0, 100) || null,
-    forms: [...new Set([input.surface.toLowerCase(), ...t.forms.map((f) => f.toLowerCase()), ...inflections])].slice(0, 20),
+    forms: [...new Set([surface.toLowerCase(), ...t.forms.map((f) => f.toLowerCase()), ...inflections])].slice(0, 20),
     examples,
     notes: t.note?.slice(0, 2000) || null,
     is_phrase: t.phrase_type !== "word",

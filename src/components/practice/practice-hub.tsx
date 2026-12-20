@@ -204,7 +204,7 @@ export function PracticeHub() {
           <NativeSelect id="practice-book" value={bookId} onChange={(e) => setPracticeBook(e.target.value)} data-testid="practice-book">
             {books.map((b) => <option key={b.id} value={b.id}>{b.title}</option>)}
           </NativeSelect>
-          {focus && <p className="text-xs text-muted-foreground">{t("practice.lastDay", { date: new Date(`${focus.session_date}T12:00:00`).toLocaleDateString(locale === "he" ? "he-IL" : "en-GB") })}</p>}
+          {focus && <p className="text-xs text-muted-foreground">{t("practice.lastDay", { date: new Date(`${focus.session_date}T12:00:00`).toLocaleDateString(locale === "he" ? "he-IL" : "en-GB") })}{(focus.seq ?? 1) > 1 ? ` · ${t("daily.readingN", { n: focus.seq! })}` : ""}</p>}
         </div>
       ) : null}
       <PracticeStations focus={focus} accuracy={accuracy} />

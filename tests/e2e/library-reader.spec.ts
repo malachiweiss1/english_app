@@ -220,6 +220,29 @@ test.describe("library, reader & contextual translation", () => {
     await other.close();
   });
 
+  test("a tapped word that is part of an expression takes the whole expression; saved words are coloured everywhere", async ({ authed: page, user }) => {
+    await uploadFile(page, "expr.txt", "text/plain", Buffer.from(makeTxtBook(1)));
+    await openBook(page, "The River House");
+    const panel = page.getByTestId("translation-panel");
+    await word(page, "walked").click();
+    await expect(panel).toHaveAttribute("aria-label", "walked down");
+    await expect(panel.getByTestId("translation-he")).toHaveText("ירדה ברגל");
+    await expect(panel.getByRole("button", { name: "Saved" })).toBeVisible();
+    await panel.getByRole("button", { name: "Close", exact: true }).click();
+    const { rows } = await db().query("select word, lemma from public.vocabulary where user_id = $1", [user.id]);
+    expect(rows).toEqual([{ word: "walked down", lemma: "walk down" }]);
+    await expect(word(page, "walked")).toHaveClass(/\bsaved\b/);
+    await expect(word(page, "down")).toHaveClass(/\bsaved\b/);
+
+    // A saved word is coloured wherever it appears again, not only where it was tapped.
+    await word(page, "river").click();
+    await expect(panel.getByRole("button", { name: "Saved" })).toBeVisible();
+    await panel.getByRole("button", { name: "Close", exact: true }).click();
+    const rivers = page.getByTestId("reader-text").locator("span.w", { hasText: /^river$/ });
+    expect(await rivers.count()).toBeGreaterThan(1);
+    for (let i = 0; i < await rivers.count(); i++) await expect(rivers.nth(i)).toHaveClass(/\bsaved\b/);
+  });
+
   test("returning to a book offers an AI recap of only the text before the mark", async ({ authed: page, user }) => {
     await uploadFile(page, "recap.txt", "text/plain", Buffer.from(makeTxtBook(3)));
     await openBook(page, "The River House");
