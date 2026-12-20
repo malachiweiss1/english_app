@@ -15,7 +15,8 @@ import {
   useDailyState, useDailyTarget, wordForm,
   type DailySession, type DailyTranslation, type PassageParagraph,
 } from "@/lib/daily/session";
-import { apiFetch, queryKeys, requireUserId, useBooks } from "@/lib/data/hooks";
+import { queryKeys, requireUserId, useBooks } from "@/lib/data/hooks";
+import { prepareDailyPractice, setPracticeBook } from "@/lib/daily/practice-prep";
 import { useT } from "@/lib/i18n/context";
 import { getDeviceId, writeLocalPosition } from "@/lib/reader/position";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -269,13 +270,15 @@ function SessionView({ session, previous, today, target, startQuiz = false }: {
       queryClient.invalidateQueries({ queryKey: queryKeys.dashboard });
       queryClient.invalidateQueries({ queryKey: queryKeys.book(session.book_id) });
 
-      // The word exercises are made now, in the background, so the stations open at once.
-      if (words.length) void prefetchExercises(session.id, session.book_id);
-
-      // Tomorrow's passage starts with the next paragraph.
+      // In the background: first every exercise of today's words (so the stations open at
+      // once), then tomorrow's passage, starting with the next paragraph.
+      setPracticeBook(session.book_id);
+      queryClient.invalidateQueries({ queryKey: ["practice-sessions"] });
       const bookId = session.book_id;
       const tomorrow = nextDate(today);
-      void createPassage({ bookId, date: tomorrow, start: { section: session.end_loc.section, block: session.end_loc.block + 1 }, target })
+      void (words.length ? prepareDailyPractice(session) : Promise.resolve())
+        .then(() => queryClient.invalidateQueries({ queryKey: ["focus-progress"] }))
+        .then(() => createPassage({ bookId, date: tomorrow, start: { section: session.end_loc.section, block: session.end_loc.block + 1 }, target }))
         .then(async (next) => {
           await queryClient.invalidateQueries({ queryKey: ["daily-upcoming"] });
           if (next) await preparePassage(next);
@@ -419,17 +422,6 @@ function SessionView({ session, previous, today, target, startQuiz = false }: {
       )}
     </>
   );
-}
-
-/** Stations whose exercises are built around the day's words. */
-const PREFETCH_TYPES = ["fill_blank", "translation", "sentence_construction"] as const;
-
-async function prefetchExercises(dailySessionId: string, bookId: string) {
-  if (localStorage.getItem("ej:dailyPrep") === "off") return;
-  for (const type of PREFETCH_TYPES) {
-    // One at a time (the free AI quota allows only a few requests a minute); a failure only means waiting later.
-    await apiFetch("/api/exercises/next", { type, bookId, dailySessionId }).catch(() => undefined);
-  }
 }
 
 function Steps({ status }: { status: "reading" | "practice" }) {

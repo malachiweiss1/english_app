@@ -8,7 +8,7 @@ import { ArrowLeft, Check, CheckCheck, PartyPopper, RotateCcw, X } from "lucide-
 import { buildPairs, PAIR_SOURCE_TYPES, type AttemptRow, type SentencePair } from "@/lib/practice/sentence-pairs";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { requireUserId } from "@/lib/data/hooks";
-import { useDailyState } from "@/lib/daily/session";
+import { usePracticeFocus } from "@/lib/daily/practice-prep";
 import { useT } from "@/lib/i18n/context";
 import { textDir } from "@/lib/text/direction";
 import { cn } from "@/lib/utils";
@@ -34,11 +34,11 @@ export function SentencePairsView() {
   const supabase = getSupabaseBrowserClient();
 
   // Pairs from exercises on the daily reading's words come first (all pairs when there are none).
-  const daily = useDailyState();
-  const focusId = daily.data?.focus?.id ?? null;
+  const practice = usePracticeFocus();
+  const focusId = practice.focus?.id ?? null;
   const pairsQuery = useQuery({
     queryKey: ["sentence-pairs", focusId],
-    enabled: !daily.isLoading,
+    enabled: !practice.isLoading,
     staleTime: Infinity,
     gcTime: 0,
     queryFn: async () => {
@@ -55,8 +55,8 @@ export function SentencePairsView() {
       // Without the dismissals table (database not updated yet) pairs still work; removing does not.
       const dismissed = dismissals.error ? [] : (dismissals.data ?? []).map((d) => d.attempt_id);
       const rows = (attempts.data ?? []) as unknown as (AttemptRow & { exercises?: { daily_session_id?: string | null } | null })[];
-      const focused = focusId ? buildPairs(rows.filter((r) => r.exercises?.daily_session_id === focusId), dismissed) : [];
-      const pairs = focused.length ? focused : buildPairs(rows, dismissed);
+      // Only that day's exercises when practising a daily reading (no sentences from other books).
+      const pairs = focusId ? buildPairs(rows.filter((r) => r.exercises?.daily_session_id === focusId), dismissed) : buildPairs(rows, dismissed);
       return {
         queue: shuffle(pairs).map((p) => ({ ...p, correctFirst: Math.random() < 0.5 })),
         dismissedCount: dismissed.length,

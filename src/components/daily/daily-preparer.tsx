@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { createPassage, preparePassage } from "@/lib/daily/prepare";
+import { prepareDailyPractice } from "@/lib/daily/practice-prep";
 import { dailyKey, useDailyState, useDailyTarget, type DailySession } from "@/lib/daily/session";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
@@ -38,6 +39,9 @@ export function DailyPreparer() {
         queue.push(...((upcoming ?? []) as unknown as DailySession[]));
         for (const s of queue) await preparePassage(s).catch(() => undefined);
         if (queue.length) await queryClient.invalidateQueries({ queryKey: dailyKey });
+        // A reading already finished: every exercise of its words is made too (if not yet).
+        const focus = state.data?.focus;
+        if (focus && (focus.status === "done" || focus.status === "practice")) await prepareDailyPractice(focus).catch(() => undefined);
       } catch {
         // Offline, or the database update has not been run yet: tried again on the next visit.
       }

@@ -120,7 +120,7 @@ export const en = {
     enHe: "English → Hebrew", heEn: "Hebrew → English", remaining: "{n} left", stale: "This card was already reviewed on another device.",
   },
   practice: {
-    focusTitle: "Today’s words · {book}", focusHint: "All exercises are about the words you tapped in today’s reading.", focusDone: "{n} done",
+    focusTitle: "Today’s words · {book}", focusHint: "All exercises are about the words you tapped in today’s reading.", focusDone: "{n} done", lastDay: "The practice of the last day you read this book ({date}).", preparingStation: "Preparing",
     title: "Practice", subtitle: "Exercises built from your books and vocabulary.",
     types: {
       translation: "Hebrew → English", fill_blank: "Fill in the blank", grammar_correction: "Grammar correction",
@@ -307,7 +307,7 @@ export const he: Messages = {
     enHe: "אנגלית ← עברית", heEn: "עברית ← אנגלית", remaining: "נותרו {n}", stale: "כרטיסייה זו כבר נבחנה במכשיר אחר.",
   },
   practice: {
-    focusTitle: "מילות היום · {book}", focusHint: "כל התרגולים על המילים שלחצת עליהן בקריאה היומית.", focusDone: "{n} בוצעו",
+    focusTitle: "מילות היום · {book}", focusHint: "כל התרגולים על המילים שלחצת עליהן בקריאה היומית.", focusDone: "{n} בוצעו", lastDay: "התרגול של היום האחרון שקראת בספר הזה ({date}).", preparingStation: "בהכנה",
     title: "תרגול", subtitle: "תרגילים שנבנים מהספרים ומאוצר המילים שלך.",
     types: {
       translation: "עברית ← אנגלית", fill_blank: "השלמת חסר", grammar_correction: "תיקון דקדוק",

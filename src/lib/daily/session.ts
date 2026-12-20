@@ -227,3 +227,15 @@ export function phrasesOf(list: DailyPhrase[] | null | undefined): Record<string
   for (const p of list ?? []) out[p.text.trim().toLowerCase()] = p.result;
   return out;
 }
+
+/** The text of a passage (its paragraphs), read from the book on this device. */
+export async function loadSessionText(session: Pick<DailySession, "book_id" | "start_loc" | "end_loc">): Promise<string> {
+  if (!session.book_id) return "";
+  const opened = await openBookForDaily(session.book_id);
+  try {
+    const { paragraphs } = await readPassage(opened.doc, session.start_loc, session.end_loc);
+    return paragraphs.map((p) => p.content.text).join("\n\n");
+  } finally {
+    opened.doc.destroy();
+  }
+}

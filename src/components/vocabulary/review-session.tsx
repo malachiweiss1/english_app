@@ -9,7 +9,8 @@ import { scheduleReview, type CardRow, type ReviewRating } from "@/lib/srs/fsrs"
 import { buildChoices, cardPair, type ChoiceWord } from "@/lib/srs/choices";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { queryKeys } from "@/lib/data/hooks";
-import { dailyWordsOf, useDailyState } from "@/lib/daily/session";
+import { dailyWordsOf } from "@/lib/daily/session";
+import { usePracticeFocus } from "@/lib/daily/practice-prep";
 import { useT } from "@/lib/i18n/context";
 import { canSpeak, speak } from "@/lib/reader/speech";
 import { parseWordFamily } from "@/lib/ai/schemas";
@@ -62,10 +63,10 @@ export function ReviewSession() {
   const supabase = getSupabaseBrowserClient();
 
   // Synced with the daily reading: by default the cards of the words tapped there.
-  const daily = useDailyState();
+  const practice = usePracticeFocus();
   const focusIds = useMemo(
-    () => [...new Set(dailyWordsOf(daily.data?.focus).flatMap((w) => (w.vocabulary_id ? [w.vocabulary_id] : [])))],
-    [daily.data],
+    () => [...new Set(dailyWordsOf(practice.focus).flatMap((w) => (w.vocabulary_id ? [w.vocabulary_id] : [])))],
+    [practice.focus],
   );
   const [mode, setMode] = useState<"today" | "all" | null>(null);
   const effectiveMode = mode ?? (focusIds.length ? "today" : "all");
@@ -74,7 +75,7 @@ export function ReviewSession() {
     queryKey: ["review-session", effectiveMode, focusIds],
     staleTime: Infinity,
     gcTime: 0,
-    enabled: !daily.isLoading,
+    enabled: !practice.isLoading,
     queryFn: async () => {
       if (effectiveMode === "today") {
         const [{ data, error }, { data: pool }] = await Promise.all([

@@ -3,13 +3,16 @@
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import { BookOpenCheck, Brush, CheckCheck, CircleCheck, Languages, Layers, ListChecks, MessagesSquare, PencilLine, SpellCheck2, TextCursorInput } from "lucide-react";
-import { dailyWordsOf, useDailyState, type DailySession } from "@/lib/daily/session";
+import { useEffect, useState } from "react";
+import { dailyWordsOf, type DailySession } from "@/lib/daily/session";
+import { prepareDailyPractice, setPracticeBook, useExercisePrep, usePracticeFocus } from "@/lib/daily/practice-prep";
 import { useDashboard, useStats } from "@/lib/data/hooks";
 import { useT } from "@/lib/i18n/context";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { PageHeader } from "@/components/app/nav";
 import { Card } from "@/components/ui/card";
-import { Badge } from "@/components/ui/misc";
+import { Label, NativeSelect } from "@/components/ui/input";
+import { Badge, Skeleton, Spinner } from "@/components/ui/misc";
 
 export const PRACTICE_ITEMS = [
   { key: "translation", href: "/practice/translation", icon: Languages, color: "text-chart-1 bg-chart-1/12" },
@@ -51,7 +54,18 @@ export function PracticeStations({ focus, onQuiz, accuracy }: {
   const { t } = useT();
   const { data: dash } = useDashboard();
   const progress = useFocusProgress(focus?.id);
+  const prep = useExercisePrep(focus?.id);
   const words = dailyWordsOf(focus);
+  // Tapped word chips show their meaning.
+  const [open, setOpen] = useState<Set<string>>(new Set());
+  const toggle = (key: string) => setOpen((all) => {
+    const next = new Set(all);
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    return next;
+  });
+  // Opening a station practises this reading's book.
+  const choose = () => focus?.book_id && setPracticeBook(focus.book_id);
   const due = (dash?.due_reviews ?? 0) + (dash?.new_cards_available ?? 0);
   const cardClass = "flex items-center gap-4 p-4 transition-colors hover:bg-accent/40";
 
@@ -63,7 +77,18 @@ export function PracticeStations({ focus, onQuiz, accuracy }: {
           <p className="text-sm text-muted-foreground">{t("practice.focusHint")}</p>
           <ul className="flex flex-wrap gap-1.5" dir="ltr">
             {words.map((w) => (
-              <li key={w.key}><Badge variant="secondary" lang="en">{w.lemma}</Badge></li>
+              <li key={w.key}>
+                <button
+                  type="button"
+                  onClick={() => toggle(w.key)}
+                  aria-expanded={open.has(w.key)}
+                  className="inline-flex items-center gap-1.5 rounded-full border bg-background px-2.5 py-0.5 text-sm hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
+                  data-testid="focus-word"
+                >
+                  <span lang="en">{w.lemma}</span>
+                  {open.has(w.key) && <span dir="rtl" lang="he" className="font-hebrew text-xs text-primary" data-testid="focus-word-meaning">{w.translation_he}</span>}
+                </button>
+              </li>
             ))}
           </ul>
         </Card>
@@ -84,22 +109,24 @@ export function PracticeStations({ focus, onQuiz, accuracy }: {
               );
               return onQuiz
                 ? <button type="button" className="block w-full rounded-xl focus-visible:ring-2 focus-visible:ring-ring" onClick={onQuiz} data-testid="station-quiz">{body}</button>
-                : <Link href="/daily?quiz=1" className="block rounded-xl focus-visible:ring-2 focus-visible:ring-ring" data-testid="station-quiz">{body}</Link>;
+                : <Link href="/daily?quiz=1" onClick={choose} className="block rounded-xl focus-visible:ring-2 focus-visible:ring-ring" data-testid="station-quiz">{body}</Link>;
             })()}
           </li>
         )}
         {PRACTICE_ITEMS.map(({ key, href, icon: Icon, color }) => {
           const acc = accuracy?.get(key);
           const done = progress.data?.[key] ?? 0;
+          const making = prep?.[key as keyof typeof prep] === "making" || prep?.[key as keyof typeof prep] === "waiting";
           return (
             <li key={key}>
-              <Link href={href} className="block rounded-xl focus-visible:ring-2 focus-visible:ring-ring" data-testid={`station-${key}`}>
+              <Link href={href} onClick={choose} className="block rounded-xl focus-visible:ring-2 focus-visible:ring-ring" data-testid={`station-${key}`}>
                 <Card className={cardClass}>
                   <span className={`flex size-12 shrink-0 items-center justify-center rounded-xl ${color}`}><Icon className="size-6" /></span>
                   <div className="min-w-0 flex-1">
                     <p className="font-semibold">{t(`practice.types.${key}`)}</p>
                     <p className="text-sm text-muted-foreground">{t(`practice.descriptions.${key}`)}</p>
                   </div>
+                  {making && <Spinner className="size-4 text-muted-foreground" aria-label={t("practice.preparingStation")} />}
                   {done > 0 && <Badge variant="secondary"><CircleCheck className="size-3.5" /> {t("practice.focusDone", { n: done })}</Badge>}
                   {done === 0 && acc && <Badge variant="secondary">{Math.round(acc.avg_score)}%</Badge>}
                   {key === "flashcards" && due > 0 && <Badge>{due}</Badge>}
@@ -114,14 +141,31 @@ export function PracticeStations({ focus, onQuiz, accuracy }: {
 }
 
 export function PracticeHub() {
-  const { t } = useT();
+  const { t, locale } = useT();
   const { data: stats } = useStats(30);
-  const daily = useDailyState();
+  const { bookId, books, focus, isLoading } = usePracticeFocus();
   const accuracy = new Map(stats?.accuracy_by_type.map((a) => [a.type, a]) ?? []);
+
+  // Exercises not made yet (e.g. a reading finished before this update): made now, in the background.
+  useEffect(() => {
+    if (focus) void prepareDailyPractice(focus);
+  }, [focus]);
+
   return (
-    <div>
+    <div className="space-y-4">
       <PageHeader title={t("practice.title")} subtitle={t("practice.subtitle")} />
-      <PracticeStations focus={daily.data?.focus ?? null} accuracy={accuracy} />
+      {isLoading ? (
+        <Skeleton className="h-24" />
+      ) : books.length > 0 && bookId ? (
+        <div className="space-y-1">
+          <Label htmlFor="practice-book">{t("practice.chooseBook")}</Label>
+          <NativeSelect id="practice-book" value={bookId} onChange={(e) => setPracticeBook(e.target.value)} data-testid="practice-book">
+            {books.map((b) => <option key={b.id} value={b.id}>{b.title}</option>)}
+          </NativeSelect>
+          {focus && <p className="text-xs text-muted-foreground">{t("practice.lastDay", { date: new Date(`${focus.session_date}T12:00:00`).toLocaleDateString(locale === "he" ? "he-IL" : "en-GB") })}</p>}
+        </div>
+      ) : null}
+      <PracticeStations focus={focus} accuracy={accuracy} />
     </div>
   );
 }

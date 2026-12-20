@@ -5,7 +5,8 @@ import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Plus, Send } from "lucide-react";
 import { apiFetch, queryKeys, useBooks, useSettings } from "@/lib/data/hooks";
-import { dailyWordsOf, useDailyState } from "@/lib/daily/session";
+import { dailyWordsOf } from "@/lib/daily/session";
+import { usePracticeFocus } from "@/lib/daily/practice-prep";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { getReadPassage } from "@/lib/books/passage";
 import { useT } from "@/lib/i18n/context";
@@ -26,12 +27,15 @@ export function ChatView() {
   const queryClient = useQueryClient();
   const { data: settings } = useSettings();
   const { data: books } = useBooks();
-  // The conversation brings in the words of the daily reading.
-  const { data: daily } = useDailyState();
-  const focusWords = dailyWordsOf(daily?.focus).map((w) => w.lemma).slice(0, 20);
   const started = (books ?? []).filter((b) => Number(b.reading_positions?.progress ?? 0) > 0);
+  // The conversation brings in the words of the daily reading.
+  const { focus } = usePracticeFocus();
+  const focusWords = dailyWordsOf(focus).map((w) => w.lemma).slice(0, 20);
+  // The conversation is about the practised book unless another is chosen.
+  const [bookChoice, setBookId] = React.useState<string | null>(null);
+  const bookId = bookChoice ?? (focus?.book_id && started.some((b) => b.id === focus.book_id) ? focus.book_id : "");
 
-  const [bookId, setBookId] = React.useState<string>("");
+
   const [conversationId, setConversationId] = React.useState<string | null>(null);
   const [messages, setMessages] = React.useState<ChatMessage[]>([]);
   const [draft, setDraft] = React.useState("");

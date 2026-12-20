@@ -71,17 +71,19 @@ test.describe("daily reading", () => {
     expect(position.rows[0].location).toMatchObject({ section: first.end_loc.section, block: first.end_loc.block });
     const activity = await db().query("select words_read from public.daily_activity where user_id = $1", [user.id]);
     expect(activity.rows[0].words_read).toBe(first.word_count);
-    // Tomorrow's passage is prepared, and the word exercises are made, in the background.
+    // In the background: every exercise type is made for today's words, then tomorrow's passage.
     await expect(page.getByTestId("tomorrow-ready")).toBeVisible({ timeout: 30_000 });
     const types = async () => (await db().query("select distinct type from public.exercises where daily_session_id = $1 order by type", [first.id])).rows.map((r) => r.type);
-    await expect.poll(types, { timeout: 30_000 }).toEqual(["fill_blank", "sentence_construction", "translation"]);
+    expect(await types()).toEqual(["fill_blank", "free_writing", "grammar_correction", "reading_comprehension", "sentence_construction", "translation"]);
     const exercisePrompts = (await aiPrompts()).filter((p) => p.system.startsWith("You create English exercises"));
-    expect(exercisePrompts).toHaveLength(3);
+    expect(exercisePrompts).toHaveLength(6);
     for (const p of exercisePrompts) {
       expect(p.user).toContain("TODAY'S READING");
       expect(p.user).toContain("- bank (גדה)");
       expect(p.user).toContain("- walk down (ירדה ברגל)");
     }
+    // Comprehension and writing are about today's passage itself.
+    expect(exercisePrompts.filter((p) => p.user.includes("The old house stands by the river"))).toHaveLength(2);
     const tomorrow = (await sessions())[1];
     expect(tomorrow.status).toBe("reading");
     const after = (a: { section: number; block: number }, b: { section: number; block: number }) => a.section > b.section || (a.section === b.section && a.block > b.block);
@@ -111,14 +113,36 @@ test.describe("daily reading", () => {
     await expect(page.getByTestId("today-summary")).toContainText("סיכום הקריאה של היום");
     expect((await sessions())[0].practice).toEqual({ correct: 3, total: 4 });
 
-    // The Practice tab: the same words; the prepared exercise opens with no AI call.
+    // The Practice tab: the book's last reading; a tap on a word shows its meaning.
     const calls = await aiCalls();
     await page.goto("/practice");
+    await expect(page.getByTestId("practice-book")).toHaveValue(first.book_id);
     await expect(page.getByTestId("practice-focus")).toContainText("walk down");
-    await page.getByTestId("station-fill_blank").click();
-    await expect(page.getByText("Today’s words · The River House")).toBeVisible();
-    await expect(page.getByTestId("exercise")).toBeVisible();
+    await expect(page.getByTestId("focus-word-meaning")).toHaveCount(0);
+    await page.getByTestId("focus-word").filter({ hasText: "bank" }).click();
+    await expect(page.getByTestId("focus-word-meaning")).toHaveText("גדה");
+    // Every station opens a ready exercise: no AI call.
+    for (const station of ["fill_blank", "reading_comprehension", "sentence_construction"]) {
+      await page.goto("/practice");
+      await page.getByTestId(`station-${station}`).click();
+      await expect(page.getByText("Today’s words · The River House")).toBeVisible();
+      await expect(page.getByTestId("exercise")).toBeVisible();
+    }
     expect(await aiCalls()).toBe(calls);
+
+    // Exercises stay ready: when the last unanswered one is served, the next batch is made in the background.
+    await db().query(
+      `delete from public.exercises e where e.daily_session_id = $1 and e.type = 'translation'
+         and not exists (select 1 from public.exercise_attempts a where a.exercise_id = e.id)
+         and e.id <> (select min(id::text)::uuid from public.exercises where daily_session_id = $1 and type = 'translation')`,
+      [first.id],
+    );
+    await page.goto("/practice");
+    await page.getByTestId("station-translation").click();
+    await expect(page.getByTestId("exercise")).toBeVisible();
+    const translations = async () => Number((await db().query("select count(*) from public.exercises where daily_session_id = $1 and type = 'translation'", [first.id])).rows[0].count);
+    await expect.poll(translations, { timeout: 20_000 }).toBeGreaterThan(1);
+    expect(await aiCalls()).toBe(calls + 1);
     // Flashcards start with the day's words (both directions).
     await page.goto("/vocabulary/review");
     await expect(page.getByTestId("review-mode-today")).toHaveAttribute("aria-pressed", "true");

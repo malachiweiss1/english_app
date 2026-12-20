@@ -8,7 +8,8 @@ import { toast } from "sonner";
 import type { ExercisePrompt, ExerciseType } from "@/lib/ai/schemas";
 import { apiFetch, queryKeys, useBooks } from "@/lib/data/hooks";
 import { getReadPassage } from "@/lib/books/passage";
-import { useDailyState } from "@/lib/daily/session";
+import { loadSessionText } from "@/lib/daily/session";
+import { usePracticeFocus } from "@/lib/daily/practice-prep";
 import { useT } from "@/lib/i18n/context";
 import { textDir } from "@/lib/text/direction";
 import { quoted } from "@/lib/text/quote";
@@ -61,9 +62,11 @@ export function ExerciseRunner({ type }: { type: ExerciseType }) {
     [books],
   );
   // Practice follows the daily reading: its words, and its book by default.
-  const daily = useDailyState();
-  const focus = daily.data?.focus ?? null;
-  const dailyBook = startedBooks.find((b) => b.id === (focus?.book_id ?? daily.data?.book_id));
+  // Practice is about the chosen book's last daily reading: its words, and its passage.
+  const practice = usePracticeFocus();
+  const focus = practice.focus;
+  const dailyBook = startedBooks.find((b) => b.id === practice.bookId);
+  const sessionText = React.useRef<{ id: string; text: string } | null>(null);
   const [bookId, setBookId] = React.useState<string>("");
   const effectiveBookId = bookId || dailyBook?.id || startedBooks[0]?.id || "";
   const needsBook = NEEDS_BOOK.includes(type);
@@ -79,6 +82,17 @@ export function ExerciseRunner({ type }: { type: ExerciseType }) {
     mutationFn: async () => {
       setNoPassage(false);
       let extra: Record<string, unknown> = {};
+      if (focus) {
+        // The day's passage: for its comprehension questions and writing tasks (read on this device).
+        if (type === "reading_comprehension" || type === "free_writing") {
+          if (sessionText.current?.id !== focus.id) sessionText.current = { id: focus.id, text: await loadSessionText(focus).catch(() => "") };
+          if (sessionText.current.text) extra = { passage: sessionText.current.text.slice(0, 12000) };
+        }
+        const { exercise } = await apiFetch<{ exercise: ClientExercise }>("/api/exercises/next", {
+          type, bookId: focus.book_id, excludeIds: served.current.slice(-50), dailySessionId: focus.id, ...extra,
+        });
+        return exercise;
+      }
       const useBookId = needsBook || type === "translation" || type === "free_writing" ? effectiveBookId || null : null;
       if (needsBook) {
         if (!useBookId) return null;
@@ -93,7 +107,6 @@ export function ExerciseRunner({ type }: { type: ExerciseType }) {
         type,
         bookId: useBookId,
         excludeIds: served.current.slice(-50),
-        dailySessionId: focus?.id ?? null,
         ...extra,
       });
       return exercise;
@@ -133,15 +146,15 @@ export function ExerciseRunner({ type }: { type: ExerciseType }) {
   // Load the first exercise once the book list is known (comprehension needs a book).
   const started = React.useRef(false);
   React.useEffect(() => {
-    if (started.current || books === undefined || daily.isLoading) return;
+    if (started.current || books === undefined || practice.isLoading) return;
     started.current = true;
     next.mutate();
-  }, [books, daily.isLoading, next]);
+  }, [books, practice.isLoading, next]);
 
   const header = (
     <PageHeader
       title={t(`practice.types.${type}`)}
-      subtitle={focus && type !== "reading_comprehension" ? t("practice.focusTitle", { book: focus.book_title ?? "" }) : t(`practice.descriptions.${type}`)}
+      subtitle={focus ? t("practice.focusTitle", { book: focus.book_title ?? "" }) : t(`practice.descriptions.${type}`)}
       back={
         <Button asChild variant="ghost" size="icon-sm" aria-label={t("common.back")}>
           <Link href="/practice"><ArrowLeft className="rtl:rotate-180" /></Link>
@@ -150,7 +163,7 @@ export function ExerciseRunner({ type }: { type: ExerciseType }) {
     />
   );
 
-  const bookPicker = (needsBook || type === "translation" || type === "free_writing") && startedBooks.length > 0 && (
+  const bookPicker = !focus && (needsBook || type === "translation" || type === "free_writing") && startedBooks.length > 0 && (
     <div className="mb-4 flex items-end gap-2">
       <div className="flex-1 space-y-1">
         <Label htmlFor="ex-book">{t("practice.chooseBook")}</Label>

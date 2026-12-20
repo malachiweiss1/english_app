@@ -51,8 +51,8 @@ export interface NextExerciseOptions {
   dailySessionId?: string | null;
 }
 
-/** Book-based questions are not tied to one day's words. */
-const usesDailyWords = (type: ExerciseType, options: NextExerciseOptions) => !!options.dailySessionId && type !== "reading_comprehension";
+/** Exercises made for one daily reading (its words; comprehension questions about its passage). */
+const usesDailyWords = (_type: ExerciseType, options: NextExerciseOptions) => !!options.dailySessionId;
 
 type ExerciseRow = {
   id: string;
@@ -99,7 +99,7 @@ export async function findReusableExercise(
     .eq("type", type)
     .order("created_at", { ascending: true })
     .limit(60);
-  if (type === "reading_comprehension") {
+  if (type === "reading_comprehension" && !options.dailySessionId) {
     if (!options.bookId) return null;
     query = query.eq("source_book_id", options.bookId).lte("source_progress", (options.passageProgress ?? 0) + 0.0001);
   }
@@ -224,10 +224,10 @@ function generationPrompt(type: ExerciseType, ctx: LearnerContext, options: Next
       parts.push(`Create ${count} sentence-construction tasks, each with a different target word from the learner's vocabulary (use the dictionary form). instruction asks for an original sentence on a concrete everyday or book-related topic.`);
       break;
     case "reading_comprehension":
-      parts.push(`Create ${count} multiple-choice comprehension questions about the PASSAGE below from "${options.bookTitle ?? "the book"}". The passage is everything up to where the learner stopped reading. Ask ONLY about events and facts stated in the passage; never mention or hint at anything that may happen later in the book. Mix literal and inference questions; options must be plausible.\nPASSAGE:\n"""${(options.passage ?? "").slice(-7000)}"""`);
+      parts.push(`Create ${count} multiple-choice comprehension questions about the PASSAGE below from "${options.bookTitle ?? "the book"}". ${options.dailySessionId ? "The passage is what the learner read today." : "The passage is everything up to where the learner stopped reading."} Ask ONLY about events and facts stated in the passage; never mention or hint at anything that may happen later in the book. Mix literal and inference questions; options must be plausible.\nPASSAGE:\n"""${(options.passage ?? "").slice(-7000)}"""`);
       break;
     case "free_writing":
-      parts.push(`Create ${count} free-writing tasks. ${options.bookTitle ? `Base at least one on the book "${options.bookTitle}"${options.chapterLabel ? ` (the learner just read: ${options.chapterLabel})` : ""}, asking for a summary of what was read so far or an opinion — without revealing later events.` : "Ask for an opinion or a personal story."} Encourage using some of the learner's words. Word counts suited to the level.`);
+      parts.push(`Create ${count} free-writing tasks. ${options.bookTitle ? `Base at least one on the book "${options.bookTitle}"${options.chapterLabel ? ` (the learner just read: ${options.chapterLabel})` : ""}, asking for a summary of what was read so far or an opinion — without revealing later events.` : "Ask for an opinion or a personal story."} Encourage using some of the learner's words. Word counts suited to the level.${options.dailySessionId && options.passage ? `\nBase the tasks on what the learner read TODAY (below): e.g. retell it, describe a character or place in it, or give an opinion on it — never ask about later events.\nTODAY'S PASSAGE:\n"""${options.passage.slice(0, 4000)}"""` : ""}`);
       break;
   }
   return parts.filter(Boolean).join("\n\n");
@@ -340,6 +340,33 @@ export async function generateExerciseBatch(
     .select("id, type, difficulty, prompt, source_book_id");
   if (error) throw error;
   return (inserted ?? []).map((r) => toClient(r, false));
+}
+
+/** Unanswered exercises of a daily reading, at the learner's level, not counting `excludeIds`. */
+export async function countFreshDaily(supabase: TypedSupabaseClient, type: ExerciseType, dailySessionId: string, excludeIds: string[] = []): Promise<number> {
+  const [{ data }, skill] = await Promise.all([
+    supabase.from("exercises").select("id, difficulty, exercise_attempts(id)").eq("type", type).eq("daily_session_id", dailySessionId).limit(100),
+    supabase.from("skill_levels").select("level").eq("skill", type).maybeSingle(),
+  ]);
+  const level = levelOf(skill.data?.level);
+  return (data ?? []).filter((r) => r.exercise_attempts.length === 0 && r.difficulty === level && !excludeIds.includes(r.id)).length;
+}
+
+/**
+ * Makes a daily reading's exercises of one type ahead of time (one AI request), unless some
+ * are still waiting. Returns how many are ready.
+ */
+export async function prepareDailyExercises(
+  supabase: TypedSupabaseClient,
+  userId: string,
+  type: ExerciseType,
+  options: NextExerciseOptions & { dailySessionId: string },
+  store: UsageStore,
+  deps?: GeminiDeps,
+): Promise<number> {
+  const ready = await countFreshDaily(supabase, type, options.dailySessionId);
+  if (ready > 0) return ready;
+  return (await generateExerciseBatch(supabase, userId, type, options, store, deps)).length;
 }
 
 export async function getNextExercise(
