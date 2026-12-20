@@ -136,3 +136,26 @@ describe("expressions from one tapped word", () => {
     expect(matched).toEqual([1, 2]);
   });
 });
+
+describe("compareWords", () => {
+  it("marks the words that differ, ignoring case and end punctuation", async () => {
+    const { compareWords } = await import("@/lib/text/diff");
+    const r = compareWords("I go to the school yesterday", "I went to school yesterday.");
+    expect(r.mine.filter((w) => w.changed).map((w) => w.text)).toEqual(["go", "the"]);
+    expect(r.right.filter((w) => w.changed).map((w) => w.text)).toEqual(["went"]);
+    expect(compareWords("he is here", "He is here.").right.every((w) => !w.changed)).toBe(true);
+  });
+});
+
+describe("punctuation is not graded", () => {
+  it("drops a missing full stop and counts the answer as correct", async () => {
+    const { withoutPunctuationNits } = await import("@/lib/ai/exercises");
+    const ev = { score: 85, is_correct: true, corrected: "I like my dog.", mistakes: [{ category: "punctuation", description: "חסרה נקודה", wrong: "dog", correct: "dog." }] };
+    const r = withoutPunctuationNits(ev as never, "I like my dog") as typeof ev;
+    expect(r.mistakes).toEqual([]);
+    expect(r.score).toBe(95);
+    expect(r.corrected).toBe("I like my dog");
+    const real = { score: 60, is_correct: true, corrected: "I went home.", mistakes: [{ category: "grammar", description: "x", wrong: "go", correct: "went" }] };
+    expect(withoutPunctuationNits(real as never, "I go home")).toEqual(real);
+  });
+});

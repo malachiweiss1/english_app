@@ -13,6 +13,7 @@ import { usePracticeFocus } from "@/lib/daily/practice-prep";
 import { useT } from "@/lib/i18n/context";
 import { textDir } from "@/lib/text/direction";
 import { quoted } from "@/lib/text/quote";
+import { compareWords } from "@/lib/text/diff";
 import { cn } from "@/lib/utils";
 import { PageHeader } from "@/components/app/nav";
 import { Button } from "@/components/ui/button";
@@ -407,6 +408,44 @@ function AnswerInput({ prompt, answer, setAnswer, disabled, onSubmit }: {
   );
 }
 
+/** Exercises answered by writing: the learner's text is compared with the correct one. */
+const WRITTEN = new Set<ExercisePrompt["type"]>(["translation", "grammar_correction", "sentence_construction", "free_writing"]);
+
+/** The learner's sentence above the correct sentence, with the words that differ marked in each. */
+function AnswerComparison({ prompt, answer, corrected, reference, good }: {
+  prompt: ExercisePrompt; answer: string; corrected?: string; reference?: string; good: boolean;
+}) {
+  const { t } = useT();
+  const fixed = corrected?.trim() ? corrected.trim() : !good && prompt.type === "translation" ? reference?.trim() : undefined;
+  const diff = fixed ? compareWords(answer, fixed) : null;
+  const differs = !!diff && (diff.mine.some((w) => w.changed) || diff.right.some((w) => w.changed));
+  // A correct translation: another good way to say it, from the exercise.
+  const other = prompt.type === "translation" && !differs && reference && compareWords(answer, reference).right.some((w) => w.changed) ? reference : undefined;
+  return (
+    <div className="space-y-2" data-testid="answer-comparison">
+      <div className="rounded-lg border p-3">
+        <p className="mb-1 text-xs text-muted-foreground">{t("practice.yourSentence")}</p>
+        <p dir="ltr" lang="en" className="whitespace-pre-wrap font-serif text-lg leading-relaxed" data-testid="your-sentence">
+          {differs
+            ? diff!.mine.map((w, i) => <React.Fragment key={i}>{i > 0 && " "}{w.changed ? <span className="rounded bg-destructive/12 px-0.5 text-destructive line-through decoration-2">{w.text}</span> : w.text}</React.Fragment>)
+            : answer.trim()}
+        </p>
+      </div>
+      {differs && (
+        <div className="rounded-lg border border-success/40 bg-success/5 p-3">
+          <p className="mb-1 text-xs text-muted-foreground">{t("practice.rightSentence")}</p>
+          <p dir="ltr" lang="en" className="whitespace-pre-wrap font-serif text-lg leading-relaxed" data-testid="right-sentence">
+            {diff!.right.map((w, i) => <React.Fragment key={i}>{i > 0 && " "}{w.changed ? <strong className="rounded bg-success/15 px-0.5 text-success">{w.text}</strong> : w.text}</React.Fragment>)}
+          </p>
+        </div>
+      )}
+      {other && (
+        <p className="text-sm"><span className="text-muted-foreground">{t("practice.alsoCorrect")}: </span><span dir="ltr" lang="en" className="font-serif">{other}</span></p>
+      )}
+    </div>
+  );
+}
+
 function FeedbackView({ prompt, result, answer, awardsXp }: { prompt: ExercisePrompt; result: SubmitResult; answer: string; awardsXp: boolean }) {
   const { t } = useT();
   const fb = result.feedback;
@@ -435,12 +474,7 @@ function FeedbackView({ prompt, result, answer, awardsXp }: { prompt: ExercisePr
         <blockquote className="border-s-4 ps-3 font-serif italic text-muted-foreground">{quoted(sol.quote)}</blockquote>
       )}
 
-      {fb.corrected && fb.corrected.trim() !== answer.trim() && (
-        <div>
-          <p className="text-sm text-muted-foreground">{t("practice.corrected")}</p>
-          <p className="whitespace-pre-wrap font-medium">{fb.corrected}</p>
-        </div>
-      )}
+      {WRITTEN.has(prompt.type) && <AnswerComparison prompt={prompt} answer={answer} corrected={fb.corrected} reference={typeof sol.reference_en === "string" ? sol.reference_en : undefined} good={good} />}
 
       {fb.criteria && (
         <div className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-3">

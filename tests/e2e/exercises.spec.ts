@@ -27,9 +27,12 @@ test.describe("AI exercises, evaluation and adaptive tracking", () => {
 
     // Exact reference answer is accepted locally (no AI call) on the next exercise.
     await page.getByRole("button", { name: "Next exercise" }).click();
-    await page.getByLabel("Your answer").fill("The old house stands by the river.");
+    // No full stop at the end: still an exact, correct answer.
+    await page.getByLabel("Your answer").fill("The old house stands by the river");
     await page.getByRole("button", { name: "Submit" }).click();
     await expect(page.getByTestId("feedback").getByText("Score: 100/100")).toBeVisible();
+    await expect(page.getByTestId("your-sentence")).toHaveText("The old house stands by the river");
+    await expect(page.getByTestId("right-sentence")).toHaveCount(0);
 
     const xp = await db().query("select coalesce(sum(amount),0)::int as n from public.xp_events where user_id = $1 and source = 'exercise'", [user.id]);
     expect(xp.rows[0].n).toBe(4 + 10);
@@ -57,6 +60,10 @@ test.describe("AI exercises, evaluation and adaptive tracking", () => {
     await expect(fb.getByText("We will travel around Europe next summer.")).toBeVisible();
     await expect(fb.getByText("We will travel to Europe in the summer.")).toHaveCount(0);
     await expect(fb.getByText("לא משתמשים ב-the לפני next summer.")).toBeVisible();
+    // The learner's sentence is shown above the correct one, with the different words marked.
+    await expect(fb.getByTestId("your-sentence")).toHaveText("We will travel europe in the next summer");
+    await expect(fb.getByTestId("your-sentence").locator("span.line-through")).toHaveText(["europe", "in", "the"]);
+    await expect(fb.getByTestId("right-sentence").locator("strong")).toHaveText(["around", "Europe"]);
     expect(await aiCalls()).toBe(before + 2);
   });
 
