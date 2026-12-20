@@ -1,6 +1,6 @@
 import { test, expect, aiCalls, db, login } from "./fixtures";
 import { makePdf, makeTxtBook, paragraphsToPages, RIVER_PARAGRAPHS } from "./books";
-import { longPress, openBook, scrollToSection, uploadFile, word } from "./helpers";
+import { longPress, openBook, scrollToSection, setMark, uploadFile, word } from "./helpers";
 
 test.describe("library, reader & contextual translation", () => {
   test("TXT upload extracts metadata; words are clickable and translated in context; cache avoids repeat AI calls", async ({ authed: page, user }) => {
@@ -171,10 +171,10 @@ test.describe("library, reader & contextual translation", () => {
     await expect(page.getByTestId("reader-text").locator("span.w.passage")).toHaveCount(0);
   });
 
-  test("the book is one long scroll and only a long-press mark moves the reading position", async ({ authed: page, user, browser }) => {
+  test("the book is one long scroll; the mark comes only from the daily reading and long-press does nothing", async ({ authed: page, user, browser }) => {
     await uploadFile(page, "position.txt", "text/plain", Buffer.from(makeTxtBook(3)));
     await openBook(page, "The River House");
-    await expect(page.getByRole("contentinfo").getByText("Long-press a word to mark where you stopped")).toBeVisible();
+    await expect(page.getByRole("contentinfo").getByText("Your mark is set at the end of each daily reading")).toBeVisible();
 
     // Scrolling loads the next sections into the same page — no Next button.
     const second = await scrollToSection(page, 1);
@@ -184,34 +184,24 @@ test.describe("library, reader & contextual translation", () => {
     await expect(page.getByTestId("reader-progress")).toHaveText("0%");
     expect((await db().query("select 1 from public.reading_positions where user_id = $1", [user.id])).rowCount).toBe(0);
 
+    // A long press no longer marks anything.
     const target = second.locator("span.w").nth(40);
+    await longPress(page, target);
+    await page.waitForTimeout(1000);
+    await expect(page.getByTestId("reader-text").locator("span.w.marked")).toHaveCount(0);
+    expect((await db().query("select 1 from public.reading_positions where user_id = $1", [user.id])).rowCount).toBe(0);
+    await expect(page.getByRole("button", { name: "Mark the book as finished" })).toHaveCount(0);
+
+    // The mark the daily reading saved (end of its last paragraph) is shown in the book.
     const text = (await target.textContent())!;
     const char = Number(await target.getAttribute("data-s"));
     const block = Number(await target.getAttribute("data-b"));
-    await longPress(page, target);
-    await expect(target).toHaveClass(/\bmarked\b/);
-    // The press that marks does not also open the translation.
-    await expect(page.getByTestId("translation-panel")).toHaveCount(0);
-    await expect(page.getByTestId("reader-progress")).not.toHaveText("0%");
-    await expect.poll(async () => {
-      const { rows } = await db().query("select location, progress from public.reading_positions where user_id = $1", [user.id]);
-      return rows[0] ? { section: rows[0].location.section, block: rows[0].location.block, char: rows[0].location.char, p: Number(rows[0].progress) > 0.33 } : null;
-    }, { timeout: 10_000 }).toEqual({ section: 1, block, char, p: true });
-
-    // The words the mark moved past (all of chapter I and the words before the mark) count towards today's goal.
-    const expectedWords = (await page.getByTestId("reader-text").locator('[data-section="0"] span.w').count()) + 40;
-    await expect.poll(async () => (await db().query("select words_read from public.daily_activity where user_id = $1", [user.id])).rows[0]?.words_read, { timeout: 10_000 }).toBe(expectedWords);
-    // Marking the same word again, or an earlier one, adds nothing.
-    await longPress(page, second.locator("span.w").nth(10));
-    await longPress(page, target);
-    await page.waitForTimeout(1000);
-    expect((await db().query("select words_read from public.daily_activity where user_id = $1", [user.id])).rows[0].words_read).toBe(expectedWords);
-
-    // Reopening (and another device with no local storage) lands on the yellow word.
+    await setMark(user.id, { section: 1, block, char }, 0.4);
     await page.reload();
     const marked = page.getByTestId("reader-text").locator("span.w.marked");
     await expect(marked).toHaveText(text);
     await expect(marked).toBeInViewport();
+    await expect(page.getByTestId("reader-progress")).not.toHaveText("0%");
 
     // "Go to my mark" brings the yellow word back from far away in the book, and it stays there.
     await scrollToSection(page, 2);
@@ -230,7 +220,7 @@ test.describe("library, reader & contextual translation", () => {
     await other.close();
   });
 
-  test("returning to a book offers an AI recap of only the text before the mark", async ({ authed: page }) => {
+  test("returning to a book offers an AI recap of only the text before the mark", async ({ authed: page, user }) => {
     await uploadFile(page, "recap.txt", "text/plain", Buffer.from(makeTxtBook(3)));
     await openBook(page, "The River House");
     // No mark yet → no offer, and the recap button is disabled.
@@ -240,8 +230,7 @@ test.describe("library, reader & contextual translation", () => {
     const second = await scrollToSection(page, 1);
     const target = second.locator("span.w").nth(25);
     const markedWord = (await target.textContent())!;
-    await longPress(page, target);
-    await expect(target).toHaveClass(/\bmarked\b/);
+    await setMark(user.id, { section: 1, block: Number(await target.getAttribute("data-b")), char: Number(await target.getAttribute("data-s")) }, 0.4);
 
     await page.reload();
     const before = await aiCalls();
@@ -278,10 +267,11 @@ test.describe("library, reader & contextual translation", () => {
     await page.getByRole("button", { name: "Original layout" }).click();
     await expect(page.getByTestId("pdf-layout-page").first().locator("canvas")).toBeVisible();
     await expect(page.getByTestId("pdf-layout-page").first().locator(".textLayer span").first()).toBeAttached();
-    // Long-press on the page image marks the position too (a yellow line on that page).
+    // A long press on the page image does not mark anything.
     await longPress(page, page.getByTestId("pdf-layout-page").first());
-    await expect(page.getByTestId("page-mark")).toBeVisible();
-    await expect.poll(async () => (await db().query("select mode from public.reading_positions where user_id = $1", [user.id])).rows[0]?.mode).toBe("layout");
+    await page.waitForTimeout(1000);
+    await expect(page.getByTestId("page-mark")).toHaveCount(0);
+    expect((await db().query("select 1 from public.reading_positions where user_id = $1", [user.id])).rowCount).toBe(0);
   });
 
   test("scanned PDFs are detected and the user is warned (no silent failure)", async ({ authed: page, user }) => {

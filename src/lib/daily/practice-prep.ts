@@ -49,7 +49,7 @@ export function usePracticeFocus() {
     queryFn: async () => {
       const { data, error } = await getSupabaseBrowserClient()
         .from("daily_sessions").select("*").in("status", ["reading", "practice", "done"])
-        .order("session_date", { ascending: false }).limit(200);
+        .order("session_date", { ascending: false }).order("seq", { ascending: false }).limit(200);
       if (error) throw error;
       return (data ?? []) as unknown as DailySession[];
     },

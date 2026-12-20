@@ -1,6 +1,6 @@
 import { test, expect, aiCalls, db } from "./fixtures";
 import { makeTxtBook } from "./books";
-import { longPress, openBook, uploadFile } from "./helpers";
+import { openBook, setMark, uploadFile } from "./helpers";
 
 test.describe("AI exercises, evaluation and adaptive tracking", () => {
   test("translation exercise: generation, AI evaluation with feedback, XP only on the first attempt", async ({ authed: page, user }) => {
@@ -115,8 +115,8 @@ test.describe("AI exercises, evaluation and adaptive tracking", () => {
 
     await uploadFile(page, "comp.txt", "text/plain", Buffer.from(makeTxtBook(3)));
     await openBook(page, "The River House");
-    await longPress(page, page.getByTestId("reader-text").locator('[data-section="0"] span.w').last());
-    await expect.poll(async () => Number((await db().query("select progress from public.reading_positions where user_id = $1", [user.id])).rows[0]?.progress ?? 0), { timeout: 20_000 }).toBeGreaterThan(0);
+    const last = page.getByTestId("reader-text").locator('[data-section="0"] span.w').last();
+    await setMark(user.id, { section: 0, block: Number(await last.getAttribute("data-b")), char: Number(await last.getAttribute("data-s")) }, 0.34);
 
     await page.goto("/practice/reading_comprehension");
     await expect(page.getByText(/Where does the old house stand\?/)).toBeVisible();

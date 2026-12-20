@@ -4,12 +4,12 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { BookOpen, CalendarCheck, CheckCircle2, CircleCheck, PartyPopper, Sparkles } from "lucide-react";
+import { BookOpen, CalendarCheck, CheckCircle2, CircleCheck, PartyPopper, Plus, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { progressFor } from "@/lib/books/types";
 import { endMark, markKey } from "@/lib/daily/chunk";
 import { buildDailyQuestions, type DailyWord } from "@/lib/daily/practice";
-import { createPassage, preparePassage, usePreparation } from "@/lib/daily/prepare";
+import { createPassage, preparePassage, startAnotherPassage, usePreparation } from "@/lib/daily/prepare";
 import {
   dailyKey, dailyWordsOf, glossaryOf, phraseRanges, phrasesOf, setDailyBook, mergeDailyTranslations, nextDate, openBookForDaily, readPassage, updateDailySession,
   useDailyState, useDailyTarget, wordForm,
@@ -123,7 +123,7 @@ function StartScreen({ today, previous, target, bookId }: { today: string; previ
       const created = await createPassage({ bookId: book.id, date: today, start: "position", target });
       if (!created) {
         // Either the book is finished, or the passage was just made elsewhere.
-        const { data } = await getSupabaseBrowserClient().from("daily_sessions").select("id").eq("session_date", today).eq("book_id", book.id).maybeSingle();
+        const { data } = await getSupabaseBrowserClient().from("daily_sessions").select("id").eq("session_date", today).eq("book_id", book.id).limit(1).maybeSingle();
         if (!data) toast.info(t("daily.bookFinished"));
       }
       await queryClient.invalidateQueries({ queryKey: dailyKey });
@@ -304,6 +304,36 @@ function SessionView({ session, previous, today, target, startQuiz = false }: {
   }
 
   /**
+   * Another daily reading today: the book's next passage (tomorrow's, usually already prepared)
+   * becomes today's next reading, and a new passage for tomorrow is made after it.
+   */
+  async function startAnother() {
+    setBusy(true);
+    try {
+      const next = await startAnotherPassage(session, today, target);
+      if (!next) {
+        toast.info(t("daily.bookFinished"));
+        return;
+      }
+      const bookId = next.book_id!;
+      await queryClient.invalidateQueries({ queryKey: dailyKey });
+      queryClient.invalidateQueries({ queryKey: ["daily-upcoming"] });
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      void createPassage({ bookId, date: nextDate(today), start: { section: next.end_loc.section, block: next.end_loc.block + 1 }, target })
+        .then(async (made) => {
+          await queryClient.invalidateQueries({ queryKey: ["daily-upcoming"] });
+          if (made) await preparePassage(made);
+          await queryClient.invalidateQueries({ queryKey: ["daily-upcoming"] });
+        })
+        .catch(() => undefined);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : t("common.error"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /**
    * The quiz continues where it was left: after a round with mistakes, the next round asks only
    * the questions missed, until every question was answered right (100%).
    */
@@ -370,6 +400,12 @@ function SessionView({ session, previous, today, target, startQuiz = false }: {
             <p className="mt-2 text-xs text-muted-foreground">{t("daily.summaryTomorrow")}</p>
           </Card>
         )}
+        <Card className="space-y-2 p-4">
+          <Button className="w-full" onClick={startAnother} disabled={busy} data-testid="daily-another">
+            {busy ? <Spinner /> : <Plus />} {t("daily.another")}
+          </Button>
+          <p className="text-xs text-muted-foreground">{t("daily.anotherHint")}</p>
+        </Card>
         {session.book_id && <Button asChild variant="outline" className="w-full"><Link href={`/read/${session.book_id}`}><BookOpen /> {t("daily.readMore")}</Link></Button>}
       </>
     );
@@ -379,6 +415,7 @@ function SessionView({ session, previous, today, target, startQuiz = false }: {
   return (
     <>
       <Steps status="reading" />
+      {(session.seq ?? 1) > 1 && <p className="text-sm font-medium text-primary" data-testid="daily-seq">{t("daily.anotherTitle", { n: session.seq! })}</p>}
       <PreviousSummary previous={previous} />
       {ready ? (
         <Card className="bg-muted/50 p-3 text-sm" data-testid="daily-ready">{t("daily.readHint")}</Card>

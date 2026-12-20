@@ -155,14 +155,14 @@ isOneToOne: false
                   ]
                 },"daily_sessions": {
                   Row: {
-                    "book_id": string | null,"book_title": string | null,"created_at": string,"end_loc": NonNullable<Json>,"id": string,"marks": NonNullable<Json>,"phrases": Json | null,"practice": Json | null,"session_date": string,"start_loc": NonNullable<Json>,"status": string,"summary_he": string | null,"translations": NonNullable<Json>,"updated_at": string,"user_id": string,"word_count": number
+                    "book_id": string | null,"book_title": string | null,"created_at": string,"end_loc": NonNullable<Json>,"id": string,"marks": NonNullable<Json>,"phrases": Json | null,"practice": Json | null,"seq": number,"session_date": string,"start_loc": NonNullable<Json>,"status": string,"summary_he": string | null,"translations": NonNullable<Json>,"updated_at": string,"user_id": string,"word_count": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "book_id"?: string | null,"book_title"?: string | null,"created_at"?: string,"end_loc": NonNullable<Json>,"id"?: string,"marks"?: NonNullable<Json>,"phrases"?: Json | null,"practice"?: Json | null,"session_date": string,"start_loc": NonNullable<Json>,"status"?: string,"summary_he"?: string | null,"translations"?: NonNullable<Json>,"updated_at"?: string,"user_id"?: string,"word_count"?: number
+                    "book_id"?: string | null,"book_title"?: string | null,"created_at"?: string,"end_loc": NonNullable<Json>,"id"?: string,"marks"?: NonNullable<Json>,"phrases"?: Json | null,"practice"?: Json | null,"seq"?: number,"session_date": string,"start_loc": NonNullable<Json>,"status"?: string,"summary_he"?: string | null,"translations"?: NonNullable<Json>,"updated_at"?: string,"user_id"?: string,"word_count"?: number
                   }
                   Update: {
-                    "book_id"?: string | null,"book_title"?: string | null,"created_at"?: string,"end_loc"?: NonNullable<Json>,"id"?: string,"marks"?: NonNullable<Json>,"phrases"?: Json | null,"practice"?: Json | null,"session_date"?: string,"start_loc"?: NonNullable<Json>,"status"?: string,"summary_he"?: string | null,"translations"?: NonNullable<Json>,"updated_at"?: string,"user_id"?: string,"word_count"?: number
+                    "book_id"?: string | null,"book_title"?: string | null,"created_at"?: string,"end_loc"?: NonNullable<Json>,"id"?: string,"marks"?: NonNullable<Json>,"phrases"?: Json | null,"practice"?: Json | null,"seq"?: number,"session_date"?: string,"start_loc"?: NonNullable<Json>,"status"?: string,"summary_he"?: string | null,"translations"?: NonNullable<Json>,"updated_at"?: string,"user_id"?: string,"word_count"?: number
                   }
                   Relationships: [
                     {

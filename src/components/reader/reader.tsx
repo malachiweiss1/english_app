@@ -5,17 +5,16 @@ import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTheme } from "next-themes";
 import {
-  ArrowLeft, Bookmark, BookmarkPlus, CheckCheck, History, FileImage, FileText, Flag, Languages, List, Minus, Plus, Settings2, TextSelect, Trash2, X,
+  ArrowLeft, Bookmark, BookmarkPlus, History, FileImage, FileText, Flag, Languages, List, Minus, Plus, Settings2, TextSelect, Trash2, X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { getBookFile, openBookDocument } from "@/lib/books";
 import { collectReadText } from "@/lib/books/passage";
-import { CHARS_PER_WORD, wordsBetween } from "@/lib/books/words";
-import { CHARS_PER_PAGE, fractionInSection, locateProgress, progressFor, type BookDocument, type Section } from "@/lib/books/types";
+import { fractionInSection, locateProgress, progressFor, type BookDocument, type Section } from "@/lib/books/types";
 import { queryKeys, requireUserId, useSettings, useUpdateSettings, useVocabularyIndex } from "@/lib/data/hooks";
 import { useT } from "@/lib/i18n/context";
 import { ActiveTimeCounter } from "@/lib/reader/active-time";
-import { getDeviceId, parseLocation, pickLatestPosition, readLocalPosition, writeLocalPosition, type ReaderLocation, type StoredPosition } from "@/lib/reader/position";
+import { parseLocation, pickLatestPosition, readLocalPosition, type ReaderLocation, type StoredPosition } from "@/lib/reader/position";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { buildVocabularyMatcher } from "@/lib/text/lemma";
 import { countWords } from "@/lib/text/tokenize";
@@ -33,9 +32,6 @@ import { TranslationPanel, type TranslationRequest } from "./translation-panel";
 
 const HEARTBEAT_MS = 30_000;
 const HEADER_PX = 56;
-/** How long a press must last to mark "I read up to here". */
-const LONG_PRESS_MS = 550;
-const LONG_PRESS_SLOP_PX = 10;
 /** Load the next/previous section when the reader is this close to an edge of the loaded content. */
 const EDGE_PX = 1800;
 
@@ -113,21 +109,17 @@ export function Reader({ bookId }: { bookId: string }) {
   const contentRef = useRef<HTMLDivElement>(null);
   const sessionId = useMemo(() => crypto.randomUUID(), []);
   const counter = useRef<ActiveTimeCounter | null>(null);
-  const maxPage = useRef<number | null>(null);
   const pendingPages = useRef(0);
-  /** Furthest mark of this visit; only moving past it counts towards the daily words goal. */
-  const reach = useRef<{ location: ReaderLocation; progress: number } | null>(null);
   const pendingWords = useRef(0);
   const flushRef = useRef<(() => Promise<void>) | null>(null);
-  const press = useRef<{ x: number; y: number; timer: ReturnType<typeof setTimeout> } | null>(null);
-  const suppressClick = useRef(false);
-  /** Time of the reader's own scroll adjustments, which must not cancel a long press. */
-  const selfScrollAt = useRef(0);
   /** After a jump, keep the target on screen for a moment (iOS momentum or late layout can pull it away). */
   const pin = useRef<{ location: ReaderLocation; until: number } | null>(null);
 
-  winRef.current = win;
-  loadedRef.current = loaded;
+  // The latest window and sections, for callbacks (updated right after each render).
+  useLayoutEffect(() => {
+    winRef.current = win;
+    loadedRef.current = loaded;
+  });
 
   const pdfDoc = (doc as (BookDocument & { pdf?: import("pdfjs-dist").PDFDocumentProxy }) | null)?.pdf;
   // Every mounted section has its text (layout mode draws straight from the PDF).
@@ -262,7 +254,6 @@ export function Reader({ bookId }: { bookId: string }) {
     let y = rect.top + window.scrollY - HEADER_PX - 8;
     if (kind === "word") y = rect.top + window.scrollY - window.innerHeight / 2 + rect.height / 2;
     else if (kind === "section" && modeRef.current === "layout") y += Math.max(0, location.offset * el.offsetHeight - window.innerHeight / 3);
-    selfScrollAt.current = performance.now();
     window.scrollTo(0, Math.max(0, y));
     html.style.overflow = "";
     return true;
@@ -307,7 +298,6 @@ export function Reader({ bookId }: { bookId: string }) {
     const delta = docTop - a.docTop;
     if (Math.abs(delta) < 1) return;
     a.docTop = docTop;
-    selfScrollAt.current = performance.now();
     window.scrollBy(0, delta);
   }, []);
 
@@ -403,8 +393,6 @@ export function Reader({ bookId }: { bookId: string }) {
     if (!doc) return;
     let frame = 0;
     const onScroll = () => {
-      // Only the reader's own scrolling cancels a long press, not content loading above.
-      if (performance.now() - selfScrollAt.current > 150) cancelPress();
       holdPin();
       updateScrollAnchor();
       cancelAnimationFrame(frame);
@@ -416,57 +404,6 @@ export function Reader({ bookId }: { bookId: string }) {
       cancelAnimationFrame(frame);
     };
   }, [doc, checkEdges, updateScrollAnchor, holdPin]);
-
-  // ---------------------------------------------------------------- position persistence
-  const pageOf = useCallback((location: ReaderLocation, p: number): number => {
-    if (!doc || !book) return 0;
-    if (doc.format === "pdf") return location.section;
-    return Math.floor((p * Number(book.total_chars ?? 0)) / CHARS_PER_PAGE);
-  }, [doc, book]);
-
-  const saveRemote = useCallback(async () => {
-    if (!book) return;
-    const userId = await requireUserId().catch(() => null);
-    if (!userId) return;
-    await supabase.from("reading_positions").upsert({
-      book_id: book.id,
-      user_id: userId,
-      location: locationRef.current as unknown as never,
-      progress: Number(progressRef.current.toFixed(5)),
-      mode: modeRef.current,
-      device_id: getDeviceId(),
-      updated_at: new Date().toISOString(),
-    });
-  }, [book, supabase]);
-
-  /** Saves the "read up to here" mark: the only thing that moves the reading position and progress. */
-  const saveMark = useCallback((location: ReaderLocation) => {
-    if (!doc || !book) return;
-    if (maxPage.current === null) maxPage.current = pageOf(locationRef.current, progressRef.current);
-    if (reach.current === null) reach.current = { location: locationRef.current, progress: progressRef.current };
-    const p = progressFor(doc.weights, location.section, location.offset);
-    // Words the mark moved past: counted exactly from the loaded text, else estimated from progress.
-    const from = reach.current;
-    const exact = wordsBetween(from.location, location, (s) => loadedRef.current[s]?.blocks);
-    const words = exact ?? (p > from.progress ? Math.round(((p - from.progress) * Number(book.total_chars ?? 0)) / CHARS_PER_WORD) : 0);
-    if (words > 0) {
-      pendingWords.current += words;
-      reach.current = { location, progress: p };
-      void flushRef.current?.();
-    }
-    locationRef.current = location;
-    progressRef.current = p;
-    setProgress(p);
-    setMarker(location);
-    writeLocalPosition(book.id, { location, progress: p, mode: modeRef.current, updatedAt: new Date().toISOString() });
-    // Pages count towards the daily goal only when the mark moves forward.
-    const page = pageOf(location, p);
-    if (page > maxPage.current) {
-      pendingPages.current += page - maxPage.current;
-      maxPage.current = page;
-    }
-    void saveRemote();
-  }, [doc, book, pageOf, saveRemote]);
 
   // ---------------------------------------------------------------- active reading time
   useEffect(() => {
@@ -574,74 +511,6 @@ export function Reader({ bookId }: { bookId: string }) {
     void jumpTo({ section: at.section, block: next === "text" ? at.block : 0, offset: at.offset });
   }
 
-  // ---------------------------------------------------------------- long press: "I read up to here"
-  function cancelPress() {
-    if (press.current) clearTimeout(press.current.timer);
-    press.current = null;
-  }
-
-  function markAt(target: Element, clientY: number) {
-    const sectionEl = target.closest<HTMLElement>("[data-section]");
-    if (!sectionEl) return;
-    const sectionIndex = Number(sectionEl.dataset.section);
-    let location: ReaderLocation;
-    if (modeRef.current === "layout") {
-      const rect = sectionEl.getBoundingClientRect();
-      location = { section: sectionIndex, block: 0, offset: Math.min(1, Math.max(0, (clientY - rect.top) / rect.height)) };
-    } else {
-      const span = target.closest<HTMLElement>(".w");
-      const blocks = loaded[sectionIndex]?.blocks;
-      if (!span || !blocks) return;
-      const block = Number(span.dataset.b);
-      const char = Number(span.dataset.s);
-      location = { section: sectionIndex, block, char, offset: fractionInSection(blocks, block, Number(span.dataset.e)) };
-    }
-    suppressClick.current = true;
-    window.getSelection()?.removeAllRanges();
-    setRequest(null);
-    setActive(null);
-    setAnchor(null);
-    setSelectionHit(null);
-    navigator.vibrate?.(15);
-    setRecapOffer(false);
-    saveMark(location);
-    toast.success(t("reader.markedHere"), { id: "reader-mark", duration: 1800 });
-  }
-
-  function onPressStart(event: React.PointerEvent) {
-    if (event.pointerType === "mouse" && event.button !== 0) return;
-    cancelPress();
-    const target = event.target as Element;
-    const { clientX: x, clientY: y } = event;
-    press.current = { x, y, timer: setTimeout(() => { press.current = null; markAt(target, y); }, LONG_PRESS_MS) };
-  }
-
-  function onPressMove(event: React.PointerEvent) {
-    const p = press.current;
-    if (p && Math.hypot(event.clientX - p.x, event.clientY - p.y) > LONG_PRESS_SLOP_PX) cancelPress();
-  }
-
-  function onPressEnd() {
-    cancelPress();
-    // The click that follows a long press must not also open the translation.
-    if (suppressClick.current) setTimeout(() => { suppressClick.current = false; }, 400);
-  }
-
-  function onClickCapture(event: React.MouseEvent) {
-    if (!suppressClick.current) return;
-    suppressClick.current = false;
-    event.stopPropagation();
-    event.preventDefault();
-  }
-
-  function markEnd() {
-    if (!doc) return;
-    const last = doc.sectionCount - 1;
-    const blocks = loaded[last]?.blocks ?? [];
-    saveMark({ section: last, block: Math.max(0, blocks.length - 1), offset: 1 });
-    toast.success(t("reader.finished"));
-  }
-
   // ---------------------------------------------------------------- word interaction (text mode)
   const chapterLabelFor = useCallback((index: number) => {
     if (!doc) return undefined;
@@ -714,7 +583,6 @@ export function Reader({ bookId }: { bookId: string }) {
   }
 
   function onTextPointerUp() {
-    onPressEnd();
     setTimeout(() => {
       const sel = window.getSelection();
       if (!sel || sel.isCollapsed || !contentRef.current) return;
@@ -882,18 +750,7 @@ export function Reader({ bookId }: { bookId: string }) {
 
       {/* Content: the whole book as one long scroll, loaded a few sections at a time */}
       <main className="reader-scroll mx-auto max-w-3xl px-5 pb-36 pt-[calc(4.5rem+env(safe-area-inset-top))]">
-        <div
-          ref={contentRef}
-          onPointerDown={onPressStart}
-          onPointerMove={onPressMove}
-          onPointerUp={onPressEnd}
-          onPointerCancel={cancelPress}
-          onPointerLeave={cancelPress}
-          onClickCapture={onClickCapture}
-          onContextMenu={(e) => {
-            if (press.current || suppressClick.current) e.preventDefault();
-          }}
-        >
+        <div ref={contentRef}>
           {!ready ? (
             <div className="flex flex-col items-center gap-3 py-24 text-[var(--reader-muted)]" role="status">
               <Spinner />
@@ -959,9 +816,6 @@ export function Reader({ bookId }: { bookId: string }) {
               {atEnd ? (
                 <>
                   <p className="text-sm text-[var(--reader-muted)]">{t("reader.endOfBook")}</p>
-                  {progress < 0.999 && (
-                    <Button variant="outline" onClick={markEnd}><CheckCheck /> {t("reader.finishBook")}</Button>
-                  )}
                 </>
               ) : (
                 <EdgeSpinner />

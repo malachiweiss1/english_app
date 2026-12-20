@@ -30,7 +30,7 @@ test.describe("mobile (iPhone viewport)", () => {
     expect(box!.y + box!.height).toBeLessThanOrEqual(vp.height + 1);
   });
 
-  test("touch long-press marks the word; a normal tap still translates", async ({ authed: page }) => {
+  test("a touch long-press no longer marks the word; a normal tap translates", async ({ authed: page }) => {
     await uploadFile(page, "touch.txt", "text/plain", Buffer.from(makeTxtBook(1)));
     await openBook(page, "The River House");
     const target = word(page, "garden");
@@ -42,9 +42,10 @@ test.describe("mobile (iPhone viewport)", () => {
     await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
     await page.waitForTimeout(800);
     await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-    await expect(target).toHaveClass(/\bmarked\b/);
-    await expect(page.getByTestId("translation-panel")).toHaveCount(0);
-    await expect(page.getByTestId("reader-progress")).not.toHaveText("0%");
+    await page.waitForTimeout(800);
+    await expect(page.getByTestId("reader-text").locator("span.w.marked")).toHaveCount(0);
+    await expect(page.getByTestId("reader-progress")).toHaveText("0%");
+    if (await page.getByTestId("translation-panel").count()) await page.getByTestId("translation-panel").getByRole("button", { name: "Close", exact: true }).click();
 
     await word(page, "river").tap();
     await expect(page.getByTestId("translation-panel").getByTestId("translation-he")).toHaveText("נהר");

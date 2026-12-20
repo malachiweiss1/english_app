@@ -54,7 +54,7 @@ export const en = {
     preparing: "Preparing the passage: {done}/{total} words translated. You can start reading — ready words open instantly.",
     prepQuota: "The free AI quota is used up for today, so some words are not prepared yet. They will be finished later; tapping them still works when the quota is back.",
     prepStopped: "Preparation paused (no connection?). It continues automatically next time the app is open.",
-    tomorrowPreparing: "Preparing tomorrow’s passage: {done}/{total} words…", tomorrowReady: "Tomorrow’s passage is ready: every word translated, summary written.",
+    tomorrowPreparing: "Preparing tomorrow’s passage: {done}/{total} words…", tomorrowReady: "Tomorrow’s passage is ready: every word translated, summary written.", another: "Start another daily reading", anotherHint: "The next passage of the book becomes today’s next reading (like an extra day).", anotherTitle: "Reading {n} today",
     finishedReading: "I finished reading",
     skipPractice: "Skip practice for today", noPractice: "No words to practise today.",
     qMeaning: "What does it mean here?", qCloze: "Which word fits?", hint: "Hint", finishPractice: "Finish",
@@ -65,7 +65,7 @@ export const en = {
   },
   dbUpdate: {
     title: "Database update needed", body: "Some features are waiting for a one-time update of your Supabase database:",
-    items: { reading_words: "Daily goal in words read (instead of minutes)", word_family: "Word forms on saved words", sentence_pairs: "Removing pairs in “Which sentence is correct?”", difficulty: "“Too easy” / “Too hard” in exercises", daily_sessions: "Today’s reading (read, practise, summary)", daily_books: "Daily reading per book, phrases, practice on the day’s words" },
+    items: { reading_words: "Daily goal in words read (instead of minutes)", word_family: "Word forms on saved words", sentence_pairs: "Removing pairs in “Which sentence is correct?”", difficulty: "“Too easy” / “Too hard” in exercises", daily_sessions: "Today’s reading (read, practise, summary)", daily_books: "Daily reading per book, phrases, practice on the day’s words", daily_more: "Another daily reading on the same day" },
     step1: "Open and copy the whole file", step2: "In Supabase: SQL Editor → New query → paste → Run.", step3: "Reload this page. (The file is safe to run more than once.)",
   },
   pairs: {
@@ -91,7 +91,7 @@ export const en = {
     contents: "Contents", page: "Page {n} of {total}", section: "{n} / {total}", previous: "Previous", next: "Next",
     phraseMode: "Phrase mode", phraseHint: "Tap the first and last word of a phrase.", translateSelection: "Translate",
     noText: "This page has no selectable text. Switch to the original layout.", settings: "Reading settings",
-    loadFailed: "Could not open this book.", endOfBook: "You reached the end of the book!", markedHere: "Marked — you read up to here", markHint: "Long-press a word to mark where you stopped", goToMark: "Go to my mark", finishBook: "Mark the book as finished", finished: "Book finished!", recap: "Recap: where was I?", recapPrompt: "Back to this book? Get a quick recap.", recapTitle: "Where were we?", recapLoading: "Summarising the pages before your mark…", recapStopped: "Where you stopped", recapCharacters: "Characters", recapTerms: "Words that help", recapNote: "Based only on the text before your yellow mark, so no spoilers.", recapTooShort: "Read a little more (and mark where you stopped) to get a recap.", goToPage: "Go to page",
+    loadFailed: "Could not open this book.", endOfBook: "You reached the end of the book!", markedHere: "Marked — you read up to here", markHint: "Your mark is set at the end of each daily reading", goToMark: "Go to my mark", finishBook: "Mark the book as finished", finished: "Book finished!", recap: "Recap: where was I?", recapPrompt: "Back to this book? Get a quick recap.", recapTitle: "Where were we?", recapLoading: "Summarising the pages before your mark…", recapStopped: "Where you stopped", recapCharacters: "Characters", recapTerms: "Words that help", recapNote: "Based only on the text before your yellow mark, so no spoilers.", recapTooShort: "Read a little more (in the daily reading) to get a recap.", goToPage: "Go to page",
     activeTime: "Active reading time today: {n} min",
   },
   translate: {
@@ -241,7 +241,7 @@ export const he: Messages = {
     preparing: "מכין את הקטע: {done}/{total} מילים תורגמו. אפשר כבר להתחיל לקרוא — מילים מוכנות נפתחות מיד.",
     prepQuota: "המכסה החינמית של ה-AI נגמרה להיום, אז חלק מהמילים עוד לא הוכנו. ההכנה תושלם אחר כך; לחיצה עליהן תעבוד כשהמכסה תתחדש.",
     prepStopped: "ההכנה נעצרה (אין חיבור?). היא תמשיך אוטומטית בפעם הבאה שהאפליקציה פתוחה.",
-    tomorrowPreparing: "מכין את הקטע של מחר: {done}/{total} מילים…", tomorrowReady: "הקטע של מחר מוכן: כל המילים מתורגמות והסיכום כתוב.",
+    tomorrowPreparing: "מכין את הקטע של מחר: {done}/{total} מילים…", tomorrowReady: "הקטע של מחר מוכן: כל המילים מתורגמות והסיכום כתוב.", another: "התחל קריאה יומית נוספת", anotherHint: "הקטע הבא בספר יהפוך לקריאה הבאה של היום (כמו יום קריאה נוסף).", anotherTitle: "קריאה {n} היום",
     finishedReading: "סיימתי לקרוא",
     skipPractice: "לדלג על התרגול היום", noPractice: "אין מילים לתרגל היום.",
     qMeaning: "מה הפירוש כאן?", qCloze: "איזו מילה מתאימה?", hint: "רמז", finishPractice: "סיום",
@@ -252,7 +252,7 @@ export const he: Messages = {
   },
   dbUpdate: {
     title: "נדרש עדכון למסד הנתונים", body: "חלק מהתכונות מחכות לעדכון חד-פעמי של מסד הנתונים ב-Supabase:",
-    items: { reading_words: "אתגר יומי לפי מספר מילים (במקום דקות)", word_family: "הטיות של מילים שמורות", sentence_pairs: "הסרת זוגות ב\"איזה משפט נכון?\"", difficulty: "כפתורי \"קל מדי\" / \"קשה מדי\" בתרגילים", daily_sessions: "הקריאה היומית (קריאה, תרגול וסיכום)", daily_books: "קריאה יומית לכל ספר, צירופי מילים ותרגול על מילות היום" },
+    items: { reading_words: "אתגר יומי לפי מספר מילים (במקום דקות)", word_family: "הטיות של מילים שמורות", sentence_pairs: "הסרת זוגות ב\"איזה משפט נכון?\"", difficulty: "כפתורי \"קל מדי\" / \"קשה מדי\" בתרגילים", daily_sessions: "הקריאה היומית (קריאה, תרגול וסיכום)", daily_books: "קריאה יומית לכל ספר, צירופי מילים ותרגול על מילות היום", daily_more: "קריאה יומית נוספת באותו יום" },
     step1: "פתח והעתק את כל הקובץ", step2: "ב-Supabase: SQL Editor ← New query ← הדבק ← Run.", step3: "רענן את הדף הזה. (מותר להריץ את הקובץ יותר מפעם אחת.)",
   },
   pairs: {
@@ -278,7 +278,7 @@ export const he: Messages = {
     contents: "תוכן עניינים", page: "עמוד {n} מתוך {total}", section: "{n} / {total}", previous: "הקודם", next: "הבא",
     phraseMode: "מצב ביטוי", phraseHint: "הקש על המילה הראשונה והאחרונה של הביטוי.", translateSelection: "תרגם",
     noText: "בעמוד זה אין טקסט שניתן לבחור. עבור לפריסה המקורית.", settings: "הגדרות קריאה",
-    loadFailed: "לא ניתן לפתוח את הספר.", endOfBook: "הגעת לסוף הספר!", markedHere: "סומן — קראת עד כאן", markHint: "לחיצה ארוכה על מילה מסמנת עד איפה קראת", goToMark: "מעבר לסימון שלי", finishBook: "סימון הספר כגמור", finished: "סיימת את הספר!", recap: "תזכורת: איפה הייתי?", recapPrompt: "חוזרים לספר? אפשר לקבל תזכורת קצרה.", recapTitle: "איפה היינו?", recapLoading: "מסכם את העמודים שלפני הסימון שלך…", recapStopped: "איפה עצרת", recapCharacters: "דמויות", recapTerms: "מילים שיעזרו", recapNote: "מבוסס רק על הטקסט שלפני הסימון הצהוב, כך שאין ספוילרים.", recapTooShort: "כדאי לקרוא עוד קצת ולסמן איפה עצרת כדי לקבל תזכורת.", goToPage: "מעבר לעמוד",
+    loadFailed: "לא ניתן לפתוח את הספר.", endOfBook: "הגעת לסוף הספר!", markedHere: "סומן — קראת עד כאן", markHint: "הסימון נקבע בסוף כל קריאה יומית", goToMark: "מעבר לסימון שלי", finishBook: "סימון הספר כגמור", finished: "סיימת את הספר!", recap: "תזכורת: איפה הייתי?", recapPrompt: "חוזרים לספר? אפשר לקבל תזכורת קצרה.", recapTitle: "איפה היינו?", recapLoading: "מסכם את העמודים שלפני הסימון שלך…", recapStopped: "איפה עצרת", recapCharacters: "דמויות", recapTerms: "מילים שיעזרו", recapNote: "מבוסס רק על הטקסט שלפני הסימון הצהוב, כך שאין ספוילרים.", recapTooShort: "כדאי לקרוא עוד קצת (בקריאה היומית) כדי לקבל תזכורת.", goToPage: "מעבר לעמוד",
     activeTime: "זמן קריאה פעיל היום: {n} דק׳",
   },
   translate: {

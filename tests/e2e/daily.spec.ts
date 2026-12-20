@@ -215,4 +215,51 @@ test.describe("daily reading", () => {
     await expect(panel.getByTestId("no-ai-note")).toBeVisible();
     expect(await aiCalls()).toBe(nextDay);
   });
+
+  test("another daily reading the same day uses the next passage; the book's mark follows the daily reading", async ({ authed: page, user }) => {
+    const sessions = async () => (await db().query("select * from public.daily_sessions where user_id = $1 order by session_date, seq", [user.id])).rows;
+    await uploadFile(page, "more.txt", "text/plain", Buffer.from(makeTxtBook(4)));
+    await page.goto("/daily");
+    await expect(page.getByTestId("daily-ready")).toBeVisible({ timeout: 30_000 });
+    const first = (await sessions())[0];
+    await page.getByTestId("daily-finish-reading").click();
+    await expect(page.getByTestId("daily-done")).toBeVisible();
+    await expect(page.getByTestId("tomorrow-ready")).toBeVisible({ timeout: 30_000 });
+    const tomorrow = (await sessions())[1];
+    expect(tomorrow.seq).toBe(1);
+
+    // Another reading today: tomorrow's prepared passage becomes today's second reading (no AI needed).
+    let requests = 0;
+    page.on("request", (r) => { if (/\/api\/translate/.test(r.url())) requests++; });
+    await page.getByTestId("daily-another").click();
+    await expect(page.getByTestId("daily-seq")).toHaveText("Reading 2 today");
+    await expect(page.getByTestId("daily-ready")).toBeVisible();
+    await expect(page.getByTestId("previous-summary")).toBeVisible();
+    const moved = (await sessions()).find((s) => s.id === tomorrow.id);
+    expect(moved.session_date.getTime()).toBe(first.session_date.getTime());
+    expect(moved.seq).toBe(2);
+    await page.getByTestId("daily-text").locator("p span.w").first().click();
+    await expect(page.getByTestId("translation-panel").getByTestId("no-ai-note")).toBeVisible();
+    await page.getByTestId("translation-panel").getByRole("button", { name: "Close", exact: true }).click();
+    expect(requests).toBe(0);
+
+    // A new passage for tomorrow is made after it, and finishing moves the book's mark on.
+    await expect.poll(async () => (await sessions()).length, { timeout: 30_000 }).toBe(3);
+    const next = (await sessions())[2];
+    expect(next.start_loc.section * 1000 + next.start_loc.block).toBeGreaterThan(moved.end_loc.section * 1000 + moved.end_loc.block);
+    await page.getByTestId("daily-finish-reading").click();
+    await expect(page.getByTestId("daily-done")).toBeVisible();
+    const position = await db().query("select location from public.reading_positions where user_id = $1", [user.id]);
+    expect(position.rows[0].location).toMatchObject({ section: moved.end_loc.section, block: moved.end_loc.block });
+    const activity = await db().query("select words_read from public.daily_activity where user_id = $1", [user.id]);
+    expect(activity.rows[0].words_read).toBe(first.word_count + moved.word_count);
+
+    // The book itself shows that mark (the end of the daily passage), and it cannot be set there.
+    await page.goto("/library");
+    await page.getByRole("link", { name: "Read: The River House" }).click();
+    const marked = page.getByTestId("reader-text").locator("span.w.marked");
+    await expect(marked).toBeInViewport();
+    await expect(marked).toHaveAttribute("data-b", String(moved.end_loc.block));
+    await expect(page.getByRole("button", { name: "Mark the book as finished" })).toHaveCount(0);
+  });
 });

@@ -1,5 +1,5 @@
 import type { Locator, Page } from "@playwright/test";
-import { expect } from "./fixtures";
+import { db, expect } from "./fixtures";
 
 /** Uploads a book and waits until processing has finished (success toast or an error/warning). */
 export async function uploadFile(page: Page, name: string, mimeType: string, buffer: Buffer, expect_: "added" | "any" = "added") {
@@ -18,7 +18,7 @@ export function word(page: Page, text: string, nth = 0) {
   return page.getByTestId("reader-text").locator("span.w", { hasText: new RegExp(`^${text}$`) }).nth(nth);
 }
 
-/** Long-press (mouse held still) — marks "I read up to here" in the reader. */
+/** Long-press (mouse held still). The reader no longer marks on it: only the daily reading sets the mark. */
 export async function longPress(page: Page, target: Locator) {
   const isWord = await target.evaluate((el) => el.classList.contains("w"));
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -47,4 +47,14 @@ export async function scrollToSection(page: Page, section: number) {
     await expect(el).toBeAttached({ timeout: 700 });
   }).toPass({ timeout: 20_000 });
   return el;
+}
+
+/** Sets the book's reading mark the way finishing a daily reading does. */
+export async function setMark(userId: string, location: { section: number; block: number; char?: number; offset?: number }, progress: number, mode = "text") {
+  const { rows } = await db().query("select id from public.books where user_id = $1 order by created_at desc limit 1", [userId]);
+  await db().query(
+    `insert into public.reading_positions (book_id, user_id, location, progress, mode, updated_at) values ($1, $2, $3, $4, $5, now())
+     on conflict (book_id) do update set location = excluded.location, progress = excluded.progress, mode = excluded.mode, updated_at = now()`,
+    [rows[0].id, userId, JSON.stringify({ offset: 0, ...location }), progress, mode],
+  );
 }

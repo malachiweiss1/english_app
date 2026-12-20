@@ -9,6 +9,7 @@ const CHECKS: { name: string; probe: (db: SupabaseClient) => PromiseLike<{ error
   { name: "word_family", probe: (db) => db.from("vocabulary").select("word_family").limit(1) },
   { name: "daily_sessions", probe: (db) => db.from("daily_sessions").select("id").limit(1) },
   { name: "daily_books", probe: (db) => db.from("daily_sessions").select("phrases").limit(1) },
+  { name: "daily_more", probe: (db) => db.from("daily_sessions").select("seq").limit(1) },
   { name: "sentence_pairs", probe: (db) => db.from("sentence_pair_dismissals").select("attempt_id").limit(1) },
   // A random id: an existing function answers "exercise not found", a missing one "could not find the function".
   { name: "difficulty", probe: (db) => db.rpc("rate_exercise_difficulty", { p_exercise_id: "00000000-0000-4000-8000-000000000000", p_rating: "easy" }) },

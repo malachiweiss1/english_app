@@ -28,6 +28,8 @@ export type DailyTranslation = TranslationResult & { vocabulary_id?: string; sur
 export interface DailySession {
   id: string;
   session_date: string;
+  /** The day's reading number for its book (1, 2, … when more than one reading was done that day). */
+  seq?: number;
   book_id: string | null;
   book_title: string | null;
   start_loc: ParagraphRef;

@@ -170,6 +170,8 @@ export async function createPassage(args: {
   /** The first paragraph, or "position": where the book's reading mark is. */
   start: ParagraphRef | "position";
   target: number;
+  /** The day's reading number (another reading the same day: 2, 3, …). */
+  seq?: number;
 }): Promise<DailySession | null> {
   const opened = await openBookForDaily(args.bookId);
   try {
@@ -187,6 +189,7 @@ export async function createPassage(args: {
       .insert({
         session_date: args.date, book_id: opened.id, book_title: opened.title,
         start_loc: chunk.start as never, end_loc: chunk.end as never, word_count: chunk.words, status: "marking",
+        ...(args.seq && args.seq > 1 ? { seq: args.seq } : {}),
       })
       .select("*")
       .single();
@@ -199,4 +202,28 @@ export async function createPassage(args: {
   } finally {
     opened.doc.destroy();
   }
+}
+
+/**
+ * Another daily reading today (after finishing one): the next passage of the book — tomorrow's,
+ * already prepared, when there is one — becomes today's next reading. Returns null when the
+ * book has no more text.
+ */
+export async function startAnotherPassage(current: DailySession, today: string, target: number): Promise<DailySession | null> {
+  if (!current.book_id) return null;
+  const db = getSupabaseBrowserClient();
+  const { data: latest } = await db.from("daily_sessions").select("seq")
+    .eq("session_date", today).eq("book_id", current.book_id).order("seq", { ascending: false }).limit(1).maybeSingle();
+  const seq = Math.max(latest?.seq ?? 1, current.seq ?? 1) + 1;
+  const { data: next, error } = await db.from("daily_sessions").select("*")
+    .gt("session_date", today).eq("book_id", current.book_id)
+    .order("session_date").order("seq").limit(1).maybeSingle();
+  if (error) throw error;
+  if (next) {
+    const { data, error: moveError } = await db.from("daily_sessions")
+      .update({ session_date: today, seq }).eq("id", next.id).select("*").single();
+    if (moveError) throw moveError;
+    return data as unknown as DailySession;
+  }
+  return createPassage({ bookId: current.book_id, date: today, seq, start: { section: current.end_loc.section, block: current.end_loc.block + 1 }, target });
 }
