@@ -3,7 +3,7 @@
 import { useDeferredValue, useState } from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Languages, Layers, Search, Trash2, Volume2 } from "lucide-react";
+import { Eye, EyeOff, Languages, Layers, Search, Trash2, Volume2 } from "lucide-react";
 import { toast } from "sonner";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { queryKeys, useDashboard } from "@/lib/data/hooks";
@@ -181,6 +181,18 @@ function VocabularyDetail({ id, onClose }: { id: string; onClose: () => void }) 
     onError: (e: Error) => toast.error(e.message),
   });
 
+  const togglePractice = useMutation({
+    mutationFn: async (skip: boolean) => {
+      const { error } = await supabase.from("vocabulary").update({ skip_practice: skip }).eq("id", id);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["vocabulary-detail", id] });
+      invalidate();
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
   const cards = data?.vocabulary_cards ?? [];
   const nextDue = cards.filter((c) => c.state !== 0).map((c) => new Date(c.due).getTime()).sort((a, b) => a - b)[0];
   // Book sentences are listed under "Source"; older entries also stored them as examples.
@@ -210,6 +222,13 @@ function VocabularyDetail({ id, onClose }: { id: string; onClose: () => void }) 
               <div className="rounded-lg bg-muted p-2"><p className="text-muted-foreground">{t("vocabulary.mastery")}</p><p className="text-base font-semibold">{data.mastery_level}%</p></div>
               <div className="rounded-lg bg-muted p-2"><p className="text-muted-foreground">{t("vocabulary.reviews")}</p><p className="text-base font-semibold">{cards.reduce((n, c) => n + c.reps, 0)}</p></div>
               <div className="rounded-lg bg-muted p-2"><p className="text-muted-foreground">{t("vocabulary.nextReview")}</p><p className="text-sm font-semibold">{nextDue ? dateFmt.format(nextDue) : t("vocabulary.never")}</p></div>
+            </div>
+
+            <div className="flex items-center justify-between gap-3 rounded-lg border p-3 text-sm" data-testid="practice-toggle">
+              <span className={data.skip_practice ? "text-muted-foreground" : ""}>{t(data.skip_practice ? "vocabulary.skipped" : "vocabulary.inPractice")}</span>
+              <Button size="sm" variant="outline" disabled={togglePractice.isPending} onClick={() => togglePractice.mutate(!data.skip_practice)}>
+                {data.skip_practice ? <Eye /> : <EyeOff />} {t(data.skip_practice ? "vocabulary.practiseAgain" : "vocabulary.skipPractice")}
+              </Button>
             </div>
 
             <form className="grid grid-cols-2 gap-3" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>

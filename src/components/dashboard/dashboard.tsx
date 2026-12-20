@@ -342,6 +342,7 @@ function DailyCard() {
           </div>
           <ChevronRight className="size-5 shrink-0 text-muted-foreground rtl:rotate-180" />
         </div>
+        {done && <p className="mt-2 text-sm font-medium text-primary" data-testid="daily-card-another">+ {t("daily.another")}</p>}
         {reminder && (
           <div className="mt-3 border-t pt-3">
             <p className="mb-1 text-xs font-medium text-primary">{t("daily.previousTitle")}</p>

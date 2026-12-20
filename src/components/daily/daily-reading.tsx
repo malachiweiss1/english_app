@@ -385,6 +385,10 @@ function SessionView({ session, previous, today, target, startQuiz = false }: {
             {session.practice?.total ? ` · ${t("daily.practiceScore", { correct: session.practice.correct, total: session.practice.total })}` : ""}
           </p>
           <div className="flex justify-center">{tomorrowStatus}</div>
+          <Button className="mt-2 w-full" size="lg" onClick={startAnother} disabled={busy} data-testid="daily-another">
+            {busy ? <Spinner /> : <Plus />} {t("daily.another")}
+          </Button>
+          <p className="text-xs text-muted-foreground">{t("daily.anotherHint")}</p>
         </Card>
         {words.length > 0 && (
           <section className="space-y-2">
@@ -400,12 +404,6 @@ function SessionView({ session, previous, today, target, startQuiz = false }: {
             <p className="mt-2 text-xs text-muted-foreground">{t("daily.summaryTomorrow")}</p>
           </Card>
         )}
-        <Card className="space-y-2 p-4">
-          <Button className="w-full" onClick={startAnother} disabled={busy} data-testid="daily-another">
-            {busy ? <Spinner /> : <Plus />} {t("daily.another")}
-          </Button>
-          <p className="text-xs text-muted-foreground">{t("daily.anotherHint")}</p>
-        </Card>
         {session.book_id && <Button asChild variant="outline" className="w-full"><Link href={`/read/${session.book_id}`}><BookOpen /> {t("daily.readMore")}</Link></Button>}
       </>
     );

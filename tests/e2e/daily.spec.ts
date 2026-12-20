@@ -6,6 +6,19 @@ import { uploadFile } from "./helpers";
 const dailyWord = (page: Page, text: string, nth = 0) =>
   page.getByTestId("daily-text").locator("span.w", { hasText: new RegExp(`^${text}$`) }).nth(nth);
 
+/** A right answer moves on by itself after half a second; a wrong one needs "Next". */
+async function nextQuestion(page: Page) {
+  const practice = page.getByTestId("daily-practice");
+  const right = await practice.locator('[data-testid="daily-option"].border-success').count();
+  const wrong = await practice.locator('[data-testid="daily-option"].border-destructive').count();
+  if (wrong) await practice.getByTestId("daily-next").click();
+  else {
+    expect(right).toBe(1);
+    await expect(practice.getByTestId("daily-next")).toHaveCount(0);
+  }
+  await expect(page.locator('[data-testid="daily-option"]:disabled')).toHaveCount(0);
+}
+
 /** Today's words and their meanings in the fake AI (a word, and an expression). */
 const MEANING: Record<string, string> = { bank: "גדה", "walked down": "ירדה ברגל" };
 
@@ -108,7 +121,7 @@ test.describe("daily reading", () => {
       } else {
         await options.filter({ hasText: new RegExp(`^${answer}$`) }).click();
       }
-      await practice.getByTestId("daily-next").click();
+      await nextQuestion(page);
     }
     await expect(page.getByTestId("daily-done")).toContainText("practice 3/4");
     await expect(page.getByTestId("today-summary")).toContainText("סיכום הקריאה של היום");
@@ -126,7 +139,7 @@ test.describe("daily reading", () => {
       const hint = isMeaning ? "" : await practice.getByText(/^Hint:/).innerText();
       const target = isMeaning ? question : Object.keys(MEANING).find((w) => hint.includes(MEANING[w]))!;
       await practice.getByTestId("daily-option").filter({ hasText: new RegExp(`^${isMeaning ? MEANING[target] : target}$`) }).click();
-      await practice.getByTestId("daily-next").click();
+      await nextQuestion(page);
     }
     await expect(page.getByTestId("daily-done")).toContainText("practice 4/4");
     expect((await sessions())[0].practice).toEqual({ correct: 4, total: 4, missed: [] });

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Check, CheckCircle2, PartyPopper, Volume2, X } from "lucide-react";
+import { ArrowLeft, Check, CheckCircle2, EyeOff, PartyPopper, Volume2, X } from "lucide-react";
 import { toast } from "sonner";
 import { scheduleReview, type CardRow, type ReviewRating } from "@/lib/srs/fsrs";
 import { buildChoices, cardPair, type ChoiceWord } from "@/lib/srs/choices";
@@ -29,7 +29,7 @@ interface ReviewCard extends CardRow {
   };
 }
 
-const CARD_FIELDS = "id, direction, due, stability, difficulty, elapsed_days, scheduled_days, learning_steps, reps, lapses, state, last_review, vocabulary(id, word, lemma, translation_he, definition_en, part_of_speech, source_sentence, examples, word_family)";
+const CARD_FIELDS = "id, direction, due, stability, difficulty, elapsed_days, scheduled_days, learning_steps, reps, lapses, state, last_review, vocabulary!inner(id, word, lemma, translation_he, definition_en, part_of_speech, source_sentence, examples, word_family)";
 
 /** Interleaves new cards between due cards so a session does not start with only new words. */
 function interleave<T>(due: T[], fresh: T[]): T[] {
@@ -44,6 +44,9 @@ function interleave<T>(due: T[], fresh: T[]): T[] {
   while (f < fresh.length) out.push(fresh[f++]);
   return out;
 }
+
+/** How long a right answer stays on screen before the next card. */
+const AUTO_NEXT_MS = 500;
 
 function highlight(sentence: string, word: string) {
   const index = sentence.toLowerCase().indexOf(word.toLowerCase());
@@ -79,7 +82,7 @@ export function ReviewSession() {
     queryFn: async () => {
       if (effectiveMode === "today") {
         const [{ data, error }, { data: pool }] = await Promise.all([
-          supabase.from("vocabulary_cards").select(CARD_FIELDS).in("vocabulary_id", focusIds),
+          supabase.from("vocabulary_cards").select(CARD_FIELDS).in("vocabulary_id", focusIds).eq("vocabulary.skip_practice", false),
           supabase.from("vocabulary").select("id, word, lemma, translation_he, word_family").limit(500),
         ]);
         if (error) throw error;
@@ -89,14 +92,14 @@ export function ReviewSession() {
       }
       const [{ data: settings }, dueRes] = await Promise.all([
         supabase.from("user_settings").select("new_cards_per_day, timezone").single(),
-        supabase.from("vocabulary_cards").select(CARD_FIELDS).neq("state", 0).lte("due", new Date().toISOString()).order("due").limit(200),
+        supabase.from("vocabulary_cards").select(CARD_FIELDS).neq("state", 0).lte("due", new Date().toISOString()).eq("vocabulary.skip_practice", false).order("due").limit(200),
       ]);
       if (dueRes.error) throw dueRes.error;
       const { data: dash } = await supabase.rpc("get_dashboard");
       const newAllowed = Number((dash as { new_cards_available?: number } | null)?.new_cards_available ?? settings?.new_cards_per_day ?? 10);
       let fresh: ReviewCard[] = [];
       if (newAllowed > 0) {
-        const { data, error } = await supabase.from("vocabulary_cards").select(CARD_FIELDS).eq("state", 0).order("created_at").limit(newAllowed * 2);
+        const { data, error } = await supabase.from("vocabulary_cards").select(CARD_FIELDS).eq("state", 0).eq("vocabulary.skip_practice", false).order("created_at").limit(newAllowed * 2);
         if (error) throw error;
         // Introduce English→Hebrew first; the reverse card of a word follows later.
         const cards = (data as unknown as ReviewCard[]) ?? [];
@@ -143,6 +146,41 @@ export function ReviewSession() {
     shownAt.current = Date.now();
   }, [cardKey]);
 
+  // A right answer moves on by itself after half a second; a wrong one waits for "Continue".
+  const rateRef = useRef<(rating: ReviewRating) => Promise<void>>(async () => undefined);
+  useEffect(() => {
+    if (!answeredRight) return;
+    const timer = window.setTimeout(() => void rateRef.current(3), AUTO_NEXT_MS);
+    return () => window.clearTimeout(timer);
+  }, [answeredRight, cardKey]);
+
+  /** "No need to practise this word": its cards leave the reviews (it stays in the vocabulary). */
+  async function skipWord() {
+    if (!card || busy) return;
+    const vocabularyId = card.vocabulary.id;
+    setBusy(true);
+    const { error } = await supabase.from("vocabulary").update({ skip_practice: true }).eq("id", vocabularyId);
+    setBusy(false);
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    setQueue((q) => (q ? q.filter((c) => c.vocabulary.id !== vocabularyId) : q));
+    queryClient.invalidateQueries({ queryKey: queryKeys.dashboard });
+    queryClient.invalidateQueries({ queryKey: queryKeys.vocabulary });
+    toast.success(t("review.skipped", { word: cardPair(card.vocabulary).en }), {
+      action: {
+        label: t("review.undo"),
+        onClick: () => {
+          void supabase.from("vocabulary").update({ skip_practice: false }).eq("id", vocabularyId).then(() => {
+            queryClient.invalidateQueries({ queryKey: queryKeys.dashboard });
+            queryClient.invalidateQueries({ queryKey: queryKeys.vocabulary });
+          });
+        },
+      },
+    });
+  }
+
   async function rate(rating: ReviewRating) {
     if (!card || busy) return;
     setBusy(true);
@@ -186,6 +224,9 @@ export function ReviewSession() {
     });
     queryClient.invalidateQueries({ queryKey: queryKeys.dashboard });
   }
+  useEffect(() => {
+    rateRef.current = rate;
+  });
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -193,9 +234,9 @@ export function ReviewSession() {
       if (!revealed && ["1", "2", "3", "4"].includes(e.key)) {
         const index = Number(e.key) - 1;
         if (index < choices.options.length) setChosen(index);
-      } else if (revealed && (e.key === "Enter" || e.key === " ")) {
+      } else if (revealed && !answeredRight && (e.key === "Enter" || e.key === " ")) {
         e.preventDefault();
-        void rate(answeredRight ? 3 : 1);
+        void rate(1);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -265,7 +306,12 @@ export function ReviewSession() {
       <Card className="flex min-h-[22rem] flex-col p-5" data-testid="flashcard">
         <div className="mb-3 flex items-center justify-between text-xs text-muted-foreground">
           <span>{enFront ? t("review.enHe") : t("review.heEn")}</span>
-          {card.state === 0 && <Badge variant="default">{t("vocabulary.status.new")}</Badge>}
+          <span className="flex items-center gap-2">
+            {card.state === 0 && <Badge variant="default">{t("vocabulary.status.new")}</Badge>}
+            <button type="button" onClick={() => void skipWord()} disabled={busy} className="flex items-center gap-1 rounded-full px-2 py-1 hover:bg-accent hover:text-foreground" data-testid="skip-word">
+              <EyeOff className="size-3.5" /> {t("review.skipWord")}
+            </button>
+          </span>
         </div>
 
         <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
@@ -346,9 +392,11 @@ export function ReviewSession() {
               <p className={cn("pt-1 text-center text-sm font-medium", answeredRight ? "text-success" : "text-destructive")} data-testid="choice-result">
                 {answeredRight ? t("review.correct") : t("review.wrongChoice")}
               </p>
-              <Button size="lg" className="w-full scroll-mb-24" disabled={busy} onClick={() => void rate(answeredRight ? 3 : 1)} data-testid="next-card" ref={nextRef}>
-                {t("common.continue")}
-              </Button>
+              {!answeredRight && (
+                <Button size="lg" className="w-full scroll-mb-24" disabled={busy} onClick={() => void rate(1)} data-testid="next-card" ref={nextRef}>
+                  {t("common.continue")}
+                </Button>
+              )}
             </>
           )}
         </div>

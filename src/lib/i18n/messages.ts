@@ -65,7 +65,7 @@ export const en = {
   },
   dbUpdate: {
     title: "Database update needed", body: "Some features are waiting for a one-time update of your Supabase database:",
-    items: { reading_words: "Daily goal in words read (instead of minutes)", word_family: "Word forms on saved words", sentence_pairs: "Removing pairs in “Which sentence is correct?”", difficulty: "“Too easy” / “Too hard” in exercises", daily_sessions: "Today’s reading (read, practise, summary)", daily_books: "Daily reading per book, phrases, practice on the day’s words", daily_more: "Another daily reading on the same day" },
+    items: { reading_words: "Daily goal in words read (instead of minutes)", word_family: "Word forms on saved words", sentence_pairs: "Removing pairs in “Which sentence is correct?”", difficulty: "“Too easy” / “Too hard” in exercises", daily_sessions: "Today’s reading (read, practise, summary)", daily_books: "Daily reading per book, phrases, practice on the day’s words", daily_more: "Another daily reading on the same day", skip_practice: "Leaving a word out of practice" },
     step1: "Open and copy the whole file", step2: "In Supabase: SQL Editor → New query → paste → Run.", step3: "Reload this page. (The file is safe to run more than once.)",
   },
   pairs: {
@@ -102,6 +102,7 @@ export const en = {
     unavailable: "Translation is unavailable right now.", note: "Note",
   },
   vocabulary: {
+    inPractice: "This word is in your reviews.", skipped: "Not practised (you chose to skip it).", skipPractice: "Don’t practise", practiseAgain: "Practise again",
     title: "Vocabulary", search: "Search words", empty: "No saved words yet",
     emptyHint: "Tap any word while reading and add it to your vocabulary.", startReview: "Review",
     due: "{n} due", newAvailable: "{n} new", status: { new: "New", learning: "Learning", reviewing: "Reviewing", mastered: "Mastered" },
@@ -111,6 +112,7 @@ export const en = {
     lapses: "Lapses", edit: "Edit word", sentence: "Sentence", never: "Not yet reviewed", count: "{n} words",
   },
   review: {
+    skipWord: "Don’t practise", skipped: "“{word}” will not be practised (it stays in your vocabulary).", undo: "Undo",
     todayOnly: "Today’s words", allDue: "All due cards",
     title: "Flashcards",
     inBook: "In the book", chooseHe: "Choose the correct translation", chooseEn: "Choose the English word", wrongChoice: "Not this time. It will come back soon.",
@@ -252,7 +254,7 @@ export const he: Messages = {
   },
   dbUpdate: {
     title: "נדרש עדכון למסד הנתונים", body: "חלק מהתכונות מחכות לעדכון חד-פעמי של מסד הנתונים ב-Supabase:",
-    items: { reading_words: "אתגר יומי לפי מספר מילים (במקום דקות)", word_family: "הטיות של מילים שמורות", sentence_pairs: "הסרת זוגות ב\"איזה משפט נכון?\"", difficulty: "כפתורי \"קל מדי\" / \"קשה מדי\" בתרגילים", daily_sessions: "הקריאה היומית (קריאה, תרגול וסיכום)", daily_books: "קריאה יומית לכל ספר, צירופי מילים ותרגול על מילות היום", daily_more: "קריאה יומית נוספת באותו יום" },
+    items: { reading_words: "אתגר יומי לפי מספר מילים (במקום דקות)", word_family: "הטיות של מילים שמורות", sentence_pairs: "הסרת זוגות ב\"איזה משפט נכון?\"", difficulty: "כפתורי \"קל מדי\" / \"קשה מדי\" בתרגילים", daily_sessions: "הקריאה היומית (קריאה, תרגול וסיכום)", daily_books: "קריאה יומית לכל ספר, צירופי מילים ותרגול על מילות היום", daily_more: "קריאה יומית נוספת באותו יום", skip_practice: "ביטול תרגול של מילה" },
     step1: "פתח והעתק את כל הקובץ", step2: "ב-Supabase: SQL Editor ← New query ← הדבק ← Run.", step3: "רענן את הדף הזה. (מותר להריץ את הקובץ יותר מפעם אחת.)",
   },
   pairs: {
@@ -289,6 +291,7 @@ export const he: Messages = {
     unavailable: "התרגום אינו זמין כרגע.", note: "הערה",
   },
   vocabulary: {
+    inPractice: "המילה נמצאת בחזרות שלך.", skipped: "לא מתורגלת (בחרת לדלג עליה).", skipPractice: "לא לתרגל", practiseAgain: "לתרגל שוב",
     title: "אוצר מילים", search: "חיפוש מילים", empty: "אין מילים שמורות עדיין",
     emptyHint: "הקש על מילה בזמן הקריאה והוסף אותה לאוצר המילים.", startReview: "חזרה",
     due: "{n} לחזרה", newAvailable: "{n} חדשות", status: { new: "חדשה", learning: "בלמידה", reviewing: "בחזרה", mastered: "נלמדה" },
@@ -298,6 +301,7 @@ export const he: Messages = {
     lapses: "שכחות", edit: "עריכת מילה", sentence: "משפט", never: "טרם נבחנה", count: "{n} מילים",
   },
   review: {
+    skipWord: "לא לתרגל", skipped: "המילה “{word}” לא תתורגל יותר (היא נשארת באוצר המילים).", undo: "ביטול",
     todayOnly: "מילות היום", allDue: "כל הכרטיסים לחזרה",
     title: "כרטיסיות",
     inBook: "בספר", chooseHe: "בחר את התרגום הנכון", chooseEn: "בחר את המילה באנגלית", wrongChoice: "לא הפעם. המילה תחזור בקרוב.",

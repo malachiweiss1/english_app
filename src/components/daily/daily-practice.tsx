@@ -102,6 +102,18 @@ export function DailyPractice({ words, seed, only, onDone }: {
     setIndex(index + 1);
   }
 
+  // A right answer moves on by itself after half a second; a wrong one waits for "Next".
+  const nextFn = useRef(next);
+  useEffect(() => {
+    nextFn.current = next;
+  });
+  const answeredRight = chosen !== null && q !== undefined && chosen === q.correct;
+  useEffect(() => {
+    if (!answeredRight) return;
+    const timer = window.setTimeout(() => nextFn.current(), 500);
+    return () => window.clearTimeout(timer);
+  }, [answeredRight, index]);
+
   if (!questions.length) {
     return (
       <Card className="p-5 text-center">
@@ -166,7 +178,7 @@ export function DailyPractice({ words, seed, only, onDone }: {
         })}
       </div>
 
-      {answered && (
+      {answered && !answeredRight && (
         <Button ref={nextRef} className="w-full" size="lg" onClick={next} data-testid="daily-next">
           {index + 1 >= queue.length ? t("daily.finishPractice") : t("common.next")} <ArrowRight className="rtl:rotate-180" />
         </Button>

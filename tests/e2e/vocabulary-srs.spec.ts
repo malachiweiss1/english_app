@@ -37,7 +37,8 @@ test.describe("vocabulary, spaced repetition, XP and goals", () => {
       await page.locator('[data-testid="choice"][data-correct="true"]').click();
       await expect(page.getByTestId("flashcard-answer")).toBeVisible();
       await expect(page.getByTestId("choice-result")).toHaveText("Correct!");
-      await page.getByTestId("next-card").click();
+      // A right answer moves on by itself (no Continue button).
+      await expect(page.getByTestId("next-card")).toHaveCount(0);
       reviewed++;
       await expect(page.getByTestId("choice-result")).toHaveCount(0);
       // Cards rated Good on first sight come back within the learning steps; stop after 4 ratings.
@@ -57,6 +58,52 @@ test.describe("vocabulary, spaced repetition, XP and goals", () => {
     const xp = await db().query("select coalesce(sum(amount),0)::int as n from public.xp_events where user_id = $1 and source = 'review'", [user.id]);
     expect(xp.rows[0].n).toBeLessThanOrEqual(4);
     expect(xp.rows[0].n).toBeGreaterThan(0);
+  });
+
+  test("a wrong answer waits for Continue; a word can be left out of practice and brought back", async ({ authed: page, user }) => {
+    await uploadFile(page, "skip.txt", "text/plain", Buffer.from(makeTxtBook(1)));
+    await openBook(page, "The River House");
+    await saveWord(page, "river");
+    await saveWord(page, "garden");
+
+    await page.goto("/vocabulary/review");
+    await expect(page.getByTestId("choice")).toHaveCount(4);
+    await page.locator('[data-testid="choice"]:not([data-correct])').first().click();
+    await expect(page.getByTestId("choice-result")).toHaveText(/Not this time/);
+    await page.waitForTimeout(1000);
+    // Still on the same card until Continue.
+    await expect(page.getByTestId("flashcard-answer")).toBeVisible();
+    await page.getByTestId("next-card").click();
+    await expect(page.getByTestId("flashcard-answer")).toHaveCount(0);
+
+    // "Don't practise": every card of that word leaves the session (both directions).
+    const front = (await page.getByTestId("flashcard").locator("p").first().innerText()).trim();
+    const before = Number((await page.getByText(/\d+ left/).innerText()).match(/\d+/)![0]);
+    await page.getByTestId("skip-word").click();
+    await expect(page.getByText(/will not be practised/)).toBeVisible();
+    const { rows } = await db().query("select lemma, translation_he from public.vocabulary where user_id = $1 and skip_practice", [user.id]);
+    expect(rows).toHaveLength(1);
+    expect([rows[0].lemma, rows[0].translation_he]).toContain(front);
+    await expect.poll(async () => Number((await page.getByText(/\d+ left/).innerText().catch(() => "0 left")).match(/\d+/)![0])).toBeLessThan(before);
+    for (let i = 0; i < 6; i++) {
+      if (!(await page.getByTestId("flashcard").isVisible())) break;
+      const shown = (await page.getByTestId("flashcard").locator("p").first().innerText()).trim();
+      expect([rows[0].lemma, rows[0].translation_he]).not.toContain(shown);
+      await page.locator('[data-testid="choice"][data-correct="true"]').click();
+      await expect(page.getByTestId("choice-result")).toHaveCount(0);
+    }
+    // Not counted on the dashboard either.
+    const dash = await db().query("select count(*)::int as n from public.vocabulary_cards c join public.vocabulary v on v.id = c.vocabulary_id where c.user_id = $1 and not v.skip_practice and c.state = 0", [user.id]);
+    expect(dash.rows[0].n).toBeLessThanOrEqual(2);
+
+    // Brought back from the word's details.
+    await page.goto("/vocabulary");
+    await page.getByTestId("vocabulary-list").getByText(rows[0].lemma).click();
+    const toggle = page.getByTestId("practice-toggle");
+    await expect(toggle).toContainText("Not practised");
+    await toggle.getByRole("button", { name: "Practise again" }).click();
+    await expect(toggle).toContainText("This word is in your reviews.");
+    expect((await db().query("select count(*)::int as n from public.vocabulary where user_id = $1 and skip_practice", [user.id])).rows[0].n).toBe(0);
   });
 
   test("dashboard shows XP, daily challenge progress and due reviews", async ({ authed: page, user }) => {
