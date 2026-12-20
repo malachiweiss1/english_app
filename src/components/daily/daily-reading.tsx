@@ -8,12 +8,12 @@ import { BookOpen, CalendarCheck, CheckCircle2, CircleCheck, PartyPopper, Plus, 
 import { toast } from "sonner";
 import { progressFor } from "@/lib/books/types";
 import { endMark, markKey } from "@/lib/daily/chunk";
-import { buildDailyQuestions, type DailyWord } from "@/lib/daily/practice";
+import { buildDailyQuestions, mergeQuizResult, type DailyWord } from "@/lib/daily/practice";
 import { createPassage, preparePassage, startAnotherPassage, usePreparation } from "@/lib/daily/prepare";
 import {
   dailyKey, dailyWordsOf, glossaryOf, phraseRanges, phrasesOf, setDailyBook, mergeDailyTranslations, nextDate, openBookForDaily, readPassage, updateDailySession,
   useDailyState, useDailyTarget, wordForm,
-  type DailySession, type DailyTranslation, type PassageParagraph,
+  type DailyPracticeResult, type DailySession, type DailyTranslation, type PassageParagraph,
 } from "@/lib/daily/session";
 import { queryKeys, requireUserId, useBooks, useVocabularyIndex } from "@/lib/data/hooks";
 import { buildVocabularyMatcher, findExpression } from "@/lib/text/lemma";
@@ -40,14 +40,27 @@ export function DailyReading() {
   const state = useDailyState();
   const target = useDailyTarget();
   // "Quick quiz" from the practice page opens the day's quiz at once.
-  const quiz = useSearchParams().get("quiz") === "1";
+  // ?quiz=<reading id>: that reading's quiz (from the Practice page); ?quiz=1: the latest one.
+  const quizParam = useSearchParams().get("quiz");
+  const quiz = !!quizParam;
+  const quizId = quizParam && quizParam !== "1" ? quizParam : null;
+  const quizById = useQuery({
+    queryKey: ["daily-quiz-session", quizId],
+    enabled: !!quizId,
+    queryFn: async () => {
+      const { data, error } = await getSupabaseBrowserClient().from("daily_sessions").select("*").eq("id", quizId!).maybeSingle();
+      if (error) throw error;
+      return (data as unknown as DailySession | null) ?? null;
+    },
+  });
 
-  if (state.isLoading || target.isLoading) return <Skeleton className="h-64" />;
+  if (state.isLoading || target.isLoading || (quizId && quizById.isLoading)) return <Skeleton className="h-64" />;
   if (state.isError || !state.data) return <ErrorState message={t("common.error")} onRetry={() => state.refetch()} retryLabel={t("common.retry")} />;
   const { session, previous, today, book_id, focus } = state.data;
   const goal = target.data ?? 200;
   // The quiz of the latest passage with words (e.g. yesterday's, before today's is read).
-  const quizSession = quiz && focus && (!session || session.status === "marking" || session.status === "reading") ? focus : null;
+  const quizSession = quizById.data
+    ?? (quiz && !quizId && focus && (!session || session.status === "marking" || session.status === "reading") ? focus : null);
   return (
     <div className="space-y-4" data-testid="daily-reading">
       <PageHeader title={t("daily.title")} subtitle={t("daily.subtitle", { n: goal.toLocaleString() })} />
@@ -282,7 +295,9 @@ function SessionView({ session, previous, today, target, startQuiz = false }: {
   const words: DailyWord[] = useMemo(() => dailyWordsOf({ translations }), [translations]);
   const fullQuiz = useMemo(() => buildDailyQuestions(words, session.id).length, [words, session.id]);
   // The questions still to get right (none: the whole quiz). Fixed when a round starts.
-  const pendingMissed = session.practice?.missed?.length && session.practice.total === fullQuiz ? session.practice.missed : undefined;
+  // The quiz result is kept here too, so the screen shows the new score at once.
+  const [practice, setPractice] = useState<DailyPracticeResult | null>(session.practice);
+  const pendingMissed = practice?.missed?.length && practice.total === fullQuiz ? practice.missed : undefined;
   const [quizOnly, setQuizOnly] = useState<string[] | undefined>(startQuiz ? pendingMissed : undefined);
   const startQuizRound = () => {
     setQuizOnly(pendingMissed);
@@ -386,7 +401,7 @@ function SessionView({ session, previous, today, target, startQuiz = false }: {
    */
   async function startAnother() {
     // Not practised yet: make sure it is on purpose (the practice stays available anyway).
-    const practised = !!session.practice?.total && !session.practice.missed?.length;
+    const practised = !!practice?.total && !practice.missed?.length;
     if (words.length > 0 && !practised && !window.confirm(t("daily.anotherConfirm"))) return;
     setBusy(true);
     try {
@@ -442,11 +457,16 @@ function SessionView({ session, previous, today, target, startQuiz = false }: {
    */
   async function finishPractice(result: { correct: number; total: number; missed: string[] }) {
     if (result.total) {
-      const practice = quizOnly
-        ? { total: fullQuiz, correct: fullQuiz - result.missed.length, missed: result.missed }
-        : { total: result.total, correct: result.correct, missed: result.missed };
-      await updateDailySession(session.id, { practice }).catch(() => undefined);
+      const next = mergeQuizResult(practice, result, fullQuiz, !!quizOnly);
+      setPractice(next);
+      try {
+        await updateDailySession(session.id, { practice: next });
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : t("common.error"));
+      }
       queryClient.invalidateQueries({ queryKey: ["practice-sessions"] });
+      queryClient.invalidateQueries({ queryKey: ["daily-today"] });
+      queryClient.invalidateQueries({ queryKey: ["daily-quiz-session", session.id] });
     }
     queryClient.invalidateQueries({ queryKey: queryKeys.dashboard });
     await queryClient.invalidateQueries({ queryKey: dailyKey });
@@ -485,7 +505,7 @@ function SessionView({ session, previous, today, target, startQuiz = false }: {
           <p className="text-lg font-semibold">{t("daily.doneTitle")}</p>
           <p className="text-sm text-muted-foreground">
             {t("daily.doneStats", { words: session.word_count.toLocaleString(), n: words.length })}
-            {session.practice?.total ? ` · ${t("daily.practiceScore", { correct: session.practice.correct, total: session.practice.total })}` : ""}
+            {practice?.total ? ` · ${t("daily.practiceScore", { correct: practice.correct, total: practice.total })}` : ""}
           </p>
           <div className="flex justify-center">{tomorrowStatus}</div>
           <Button className="mt-2 w-full" size="lg" onClick={startAnother} disabled={busy} data-testid="daily-another">
@@ -497,7 +517,7 @@ function SessionView({ session, previous, today, target, startQuiz = false }: {
           <section className="space-y-2">
             <h2 className="font-semibold">{t("daily.stationsTitle")}</h2>
             <p className="text-sm text-muted-foreground">{t("daily.stationsHint")}</p>
-            <PracticeStations focus={{ ...session, translations }} onQuiz={startQuizRound} />
+            <PracticeStations focus={{ ...session, translations, practice }} onQuiz={startQuizRound} />
           </section>
         )}
         {session.summary_he && (

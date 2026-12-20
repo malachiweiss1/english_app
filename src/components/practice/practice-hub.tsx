@@ -252,7 +252,7 @@ export function PracticeStations({ focus, onQuiz, accuracy }: {
               );
               return onQuiz
                 ? <button type="button" className="block w-full rounded-xl focus-visible:ring-2 focus-visible:ring-ring" onClick={onQuiz} data-testid="station-quiz">{body}</button>
-                : <Link href="/daily?quiz=1" onClick={choose} className="block rounded-xl focus-visible:ring-2 focus-visible:ring-ring" data-testid="station-quiz">{body}</Link>;
+                : <Link href={`/daily?quiz=${focus.id}`} onClick={choose} className="block rounded-xl focus-visible:ring-2 focus-visible:ring-ring" data-testid="station-quiz">{body}</Link>;
             })()}
           </li>
         )}

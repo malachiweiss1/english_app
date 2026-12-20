@@ -26,3 +26,21 @@ describe("daily practice", () => {
     expect(blankOut("Nothing here.", "bank")).toBeNull();
   });
 });
+
+describe("mergeQuizResult", () => {
+  it("a round of the missed questions completes the quiz to 100%", async () => {
+    const { mergeQuizResult } = await import("@/lib/daily/practice");
+    const before = { total: 58, correct: 56, missed: ["a", "b"] };
+    expect(mergeQuizResult(before, { total: 2, correct: 2, missed: [] }, 58, true)).toEqual({ total: 58, correct: 58, missed: [] });
+    expect(mergeQuizResult(before, { total: 2, correct: 1, missed: ["b"] }, 58, true)).toEqual({ total: 58, correct: 57, missed: ["b"] });
+  });
+  it("doing the whole quiz again never loses what was right before", async () => {
+    const { mergeQuizResult } = await import("@/lib/daily/practice");
+    const before = { total: 58, correct: 56, missed: ["a", "b"] };
+    expect(mergeQuizResult(before, { total: 58, correct: 58, missed: [] }, 58, false)).toEqual({ total: 58, correct: 58, missed: [] });
+    // A new mistake on a question already right does not count; one still missed does.
+    expect(mergeQuizResult(before, { total: 58, correct: 56, missed: ["a", "z"] }, 58, false)).toEqual({ total: 58, correct: 57, missed: ["a"] });
+    // An old result without the list of missed questions: the new round decides.
+    expect(mergeQuizResult({ total: 58, correct: 56 }, { total: 58, correct: 58, missed: [] }, 58, false)).toEqual({ total: 58, correct: 58, missed: [] });
+  });
+});

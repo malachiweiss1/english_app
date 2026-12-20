@@ -59,3 +59,21 @@ export function buildDailyQuestions(words: DailyWord[], seed: string): DailyQues
 
 /** A question's identity across rounds (the same word asked the same way). */
 export const questionKey = (q: DailyQuestion) => `${q.kind}:${q.word.key}`;
+
+
+/**
+ * The day's quiz result after a round. A question counts as right once it was answered right
+ * in any round: a round of only the missed questions removes those now right, and a full round
+ * again never brings back a question already right (unless no earlier round says which were).
+ */
+export function mergeQuizResult(
+  before: { correct: number; total: number; missed?: string[] } | null | undefined,
+  round: { correct: number; total: number; missed: string[] },
+  fullQuiz: number,
+  missedOnly: boolean,
+): { correct: number; total: number; missed: string[] } {
+  const known = before && before.total === fullQuiz && Array.isArray(before.missed) ? new Set(before.missed) : null;
+  const missed = missedOnly || !known ? round.missed : round.missed.filter((key) => known.has(key));
+  const total = missedOnly || known ? fullQuiz : round.total;
+  return { total, correct: Math.max(0, total - missed.length), missed };
+}

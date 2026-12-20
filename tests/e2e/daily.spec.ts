@@ -148,6 +148,9 @@ test.describe("daily reading", () => {
     const calls = await aiCalls();
     await page.goto("/practice");
     await expect(page.getByTestId("practice-book")).toHaveValue(first.book_id);
+    // The quiz station opens this reading's own quiz, at 100% after the missed round.
+    await expect(page.getByTestId("station-quiz")).toHaveAttribute("href", `/daily?quiz=${first.id}`);
+    await expect(page.getByTestId("station-quiz").getByTestId("task-progress")).toContainText("4/4");
     // The words as written in the book.
     await expect(page.getByTestId("practice-focus")).toContainText("walked down");
     await expect(page.getByTestId("focus-word-meaning")).toHaveCount(0);
