@@ -337,6 +337,7 @@ function DailyCard() {
             <p className="font-semibold">{t(done ? "daily.card.done" : session ? "daily.card.continue" : "daily.card.start")}</p>
             <p className="text-sm text-muted-foreground">
               {session ? t(`daily.step.${session.status === "done" ? "practice" : session.status}`) : t("daily.card.words", { n: (target.data ?? 200).toLocaleString() })}
+              {session?.book_title && <span dir="auto"> · {session.book_title}</span>}
             </p>
           </div>
           <ChevronRight className="size-5 shrink-0 text-muted-foreground rtl:rotate-180" />

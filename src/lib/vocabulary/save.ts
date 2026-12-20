@@ -107,3 +107,21 @@ export async function updateSavedMeaning(vocabularyId: string, t: TranslationRes
     .eq("id", vocabularyId);
   if (error) throw error;
 }
+
+/** Adds word forms to a saved word that has none (e.g. saved from a short daily-reading meaning). */
+export async function addSavedForms(vocabularyId: string, t: TranslationResult): Promise<void> {
+  if (!t.word_family?.length) return;
+  const inflections = t.word_family.filter((f) => f.kind === "inflection").map((f) => f.form.toLowerCase());
+  const { data } = await getSupabaseBrowserClient().from("vocabulary").select("word_family, forms, examples").eq("id", vocabularyId).maybeSingle();
+  if (!data || (Array.isArray(data.word_family) && data.word_family.length)) return;
+  const examples = Array.isArray(data.examples) && data.examples.length ? data.examples : t.example_en ? [{ en: t.example_en, he: t.example_he, source: "ai" }] : [];
+  const { error } = await getSupabaseBrowserClient()
+    .from("vocabulary")
+    .update({
+      word_family: t.word_family.slice(0, 12) as never,
+      forms: [...new Set([...(data.forms ?? []), ...t.forms.map((f) => f.toLowerCase()), ...inflections])].slice(0, 20),
+      examples: examples as never,
+    })
+    .eq("id", vocabularyId);
+  if (error) throw error;
+}

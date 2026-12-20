@@ -9,7 +9,7 @@ import { tokenize } from "@/lib/text/tokenize";
 import { buildChunk, startParagraph, type ParagraphRef } from "./chunk";
 import {
   glossaryOf, glossKey, mergeDailyTranslations, openBookForDaily, readPassage, updateDailySession, wordForm,
-  type DailySession, type DailyTranslation, type PassageParagraph,
+  type DailyPhrase, type DailySession, type DailyTranslation, type PassageParagraph,
 } from "./session";
 
 /** Words per request to the server (one AI request each). */
@@ -23,6 +23,7 @@ export interface PreparationState {
   total: number;
   glossary: Record<string, TranslationResult>;
   summary: string | null;
+  phrases: DailyPhrase[] | null;
   /** Why the preparation stopped early (e.g. the free AI quota is used up). */
   error?: string;
   ready: boolean;
@@ -34,7 +35,7 @@ const listeners = new Set<() => void>();
 const running = new Map<string, Promise<void>>();
 
 function setState(id: string, patch: Partial<PreparationState>) {
-  const current = states.get(id) ?? { running: false, done: 0, total: 0, glossary: {}, summary: null, ready: false };
+  const current = states.get(id) ?? { running: false, done: 0, total: 0, glossary: {}, summary: null, phrases: null, ready: false };
   states.set(id, { ...current, ...patch });
   listeners.forEach((l) => l());
 }
@@ -103,7 +104,7 @@ async function run(session: Pick<DailySession, "id" | "book_id" | "book_title" |
   if (!session.book_id) return;
   setState(session.id, { running: true, error: undefined });
   const supabase = getSupabaseBrowserClient();
-  const { data: row, error } = await supabase.from("daily_sessions").select("translations, summary_he, status").eq("id", session.id).single();
+  const { data: row, error } = await supabase.from("daily_sessions").select("translations, summary_he, status, phrases").eq("id", session.id).single();
   if (error) throw error;
 
   const opened = await openBookForDaily(session.book_id);
@@ -117,8 +118,9 @@ async function run(session: Pick<DailySession, "id" | "book_id" | "book_title" |
   const words = passageWords(paragraphs);
   const glossary = glossaryOf(row.translations as Record<string, DailyTranslation>);
   let summary = row.summary_he;
+  let phrases = (row.phrases as unknown as DailyPhrase[] | null) ?? null;
   const count = () => [...words.keys()].filter((f) => glossary[f]).length;
-  setState(session.id, { total: words.size, done: count(), glossary: { ...glossary }, summary });
+  setState(session.id, { total: words.size, done: count(), glossary: { ...glossary }, summary, phrases });
 
   try {
     const missing = [...words.entries()].filter(([form]) => !glossary[form]);
@@ -137,20 +139,22 @@ async function run(session: Pick<DailySession, "id" | "book_id" | "book_title" |
       setState(session.id, { done: count(), glossary: { ...glossary } });
     }
 
-    if (!summary) {
+    // The summary, and the passage's multi-word expressions ("lay down"), in one request.
+    if (!summary || !phrases) {
       const text = paragraphs.map((p) => p.content.text).join("\n\n");
-      const res = await call<{ summary_he: string | null }>({ words: [], passage: text, bookTitle: session.book_title ?? undefined });
+      const res = await call<{ summary_he: string | null; phrases: DailyPhrase[] | null }>({ words: [], passage: text, bookTitle: session.book_title ?? undefined });
       if (res.summary_he) {
-        summary = res.summary_he;
-        await updateDailySession(session.id, { summary_he: summary });
-        setState(session.id, { summary });
+        summary = summary || res.summary_he;
+        phrases = res.phrases ?? [];
+        await updateDailySession(session.id, { summary_he: summary, phrases });
+        setState(session.id, { summary, phrases });
       }
     }
   } catch (e) {
     setState(session.id, { error: e instanceof ApiError ? e.code : "error" });
   }
 
-  const ready = !!summary && count() >= Math.floor(words.size * READY_SHARE);
+  const ready = !!summary && !!phrases && count() >= Math.floor(words.size * READY_SHARE);
   setState(session.id, { ready });
   if (ready && row.status === "marking") await updateDailySession(session.id, { status: "reading" });
 }

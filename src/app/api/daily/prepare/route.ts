@@ -15,7 +15,7 @@ const body = z.object({
 
 /**
  * Daily reading, prepared ahead: the passage's words (up to 30 per call) translated in their
- * sentences, and/or the passage summarised in Hebrew. Only the passage and its words are
+ * sentences, and/or the passage summarised in Hebrew with its multi-word expressions ("lay down"). Only the passage and its words are
  * sent — never the book.
  */
 export const POST = authedRoute(body, async ({ supabase, store }, input) => {
@@ -26,5 +26,5 @@ export const POST = authedRoute(body, async ({ supabase, store }, input) => {
       ? summarizeDailyPassage(input.passage, input.bookTitle, store).catch((e: unknown) => (e instanceof AiError ? null : Promise.reject(e)))
       : Promise.resolve(null),
   ]);
-  return NextResponse.json({ translations, summary_he: summary });
+  return NextResponse.json({ translations, summary_he: summary?.summary_he ?? null, phrases: summary?.phrases ?? null });
 });

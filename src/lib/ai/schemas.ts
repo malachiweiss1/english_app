@@ -250,8 +250,31 @@ export const lenientDailyWordItem = z.object({
 
 export const dailySummaryAnswer = z.object({
   summary_he: z.preprocess((v) => (typeof v === "string" ? v.trim().slice(0, 1500) : v), z.string().min(1)),
+  /** Checked one by one (lenientDailyPhrase): a bad item is dropped, not the answer. */
+  phrases: z.preprocess((v) => (Array.isArray(v) ? v : []), z.array(z.unknown())),
+});
+
+const phraseTypes = ["phrasal_verb", "idiom", "collocation", "phrase"] as const;
+
+export const dailyPhraseItem = z.object({
+  text: z.string().describe("The expression copied EXACTLY as written in the passage (same words, spelling and inflection, contiguous), e.g. 'lay down', 'looked up', 'at once'"),
+  lemma: z.string().describe("Its dictionary form, e.g. 'lie down', 'look up'"),
+  phrase_type: z.enum(phraseTypes),
+  translation_he: z.string().describe("Hebrew meaning of the whole expression in this passage (short)"),
+  part_of_speech: z.string().describe("phrasal verb, idiom, expression, ..."),
+  definition_en: z.string().describe("Very short learner-friendly definition (max ~8 words)"),
+});
+
+export const lenientDailyPhrase = z.object({
+  text: clip(80).pipe(z.string().min(3)),
+  lemma: clip(80).pipe(z.string().min(1)),
+  phrase_type: z.preprocess((v) => (phraseTypes.includes(v as never) ? v : "phrase"), z.enum(phraseTypes)),
+  translation_he: clip(200).pipe(z.string().min(1)),
+  part_of_speech: clip(40),
+  definition_en: clip(300),
 });
 
 export const dailySummarySchema = z.object({
   summary_he: z.string().describe("Hebrew summary of the passage, 3-6 sentences"),
+  phrases: z.array(dailyPhraseItem).describe("Multi-word expressions of the passage whose meaning is not the sum of its words; [] if none"),
 });

@@ -2,14 +2,14 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BookmarkCheck, Check, Eraser, Plus, RefreshCw, Trash2, Volume2, X } from "lucide-react";
+import { BookmarkCheck, Check, ChevronsDown, ChevronsUp, Eraser, Plus, RefreshCw, Trash2, Volume2, X } from "lucide-react";
 import { toast } from "sonner";
 import type { TranslationResult } from "@/lib/ai/schemas";
 import { recallTranslation, rememberTranslation } from "@/lib/reader/translation-memory";
 import { apiFetch, ApiError, queryKeys, useVocabularyIndex } from "@/lib/data/hooks";
 import { useT } from "@/lib/i18n/context";
 import { canSpeak, speak } from "@/lib/reader/speech";
-import { removeWord, saveWord, updateSavedMeaning } from "@/lib/vocabulary/save";
+import { addSavedForms, removeWord, saveWord, updateSavedMeaning } from "@/lib/vocabulary/save";
 import { countWords } from "@/lib/text/tokenize";
 import { textDir } from "@/lib/text/direction";
 import { quoted } from "@/lib/text/quote";
@@ -56,6 +56,7 @@ export function TranslationPanel({
   onTranslated,
   onRemoveHighlight,
   preset,
+  autoSave = false,
   onSaved,
   onClose,
 }: {
@@ -72,6 +73,8 @@ export function TranslationPanel({
   onRemoveHighlight?: () => void;
   /** A translation prepared in advance (daily reading): shown at once, with no request. */
   preset?: TranslationResult;
+  /** Expressions are saved automatically too, like single words (daily reading). */
+  autoSave?: boolean;
   /** Called when the word is saved to the vocabulary. */
   onSaved?: (vocabularyId: string, result: TranslationResult) => void;
   onClose: () => void;
@@ -218,17 +221,40 @@ export function TranslationPanel({
   const autoSaved = useRef<string | null>(null);
   const mutateSave = save.mutate;
   useEffect(() => {
-    if (!r || isSentence || !singleWord || savedVocabularyId || autoSaved.current === resetKey) return;
+    if (!r || isSentence || !(singleWord || autoSave) || savedVocabularyId || autoSaved.current === resetKey) return;
     autoSaved.current = resetKey;
     mutateSave({ auto: true });
-  }, [r, isSentence, singleWord, savedVocabularyId, resetKey, mutateSave]);
+  }, [r, isSentence, singleWord, autoSave, savedVocabularyId, resetKey, mutateSave]);
+
+  // "Expand": a taller panel with every form of the word. A short meaning (daily reading, a
+  // meaning reused from another sentence) has no forms: the full entry is fetched once.
+  const [expanded, setExpanded] = useState(false);
+  const [prevExpandKey, setPrevExpandKey] = useState(resetKey);
+  if (prevExpandKey !== resetKey) {
+    setPrevExpandKey(resetKey);
+    setExpanded(false);
+  }
+  const needsFull = expanded && !!r && !isSentence && !(r.word_family?.length > 0);
+  const full = useQuery({
+    queryKey: ["translate-full", request.surface, request.sentence],
+    enabled: needsFull,
+    staleTime: Infinity,
+    retry: false,
+    queryFn: async () => {
+      const res = await apiFetch<TranslateResponse>("/api/translate", { selection: request.surface, sentence: request.sentence, before: request.before, full: true });
+      // The saved word keeps these forms (its flashcards show them).
+      if (savedId) await addSavedForms(savedId, res.result).then(invalidateVocabulary).catch(() => undefined);
+      return res.result;
+    },
+  });
+  const family = r?.word_family?.length ? r.word_family : (full.data?.word_family ?? []);
 
   return (
     <section
       role="dialog"
       aria-label={request.surface}
       data-testid="translation-panel"
-      className="fixed inset-x-0 bottom-0 z-50 mx-auto max-h-[62dvh] w-full max-w-xl overflow-y-auto rounded-t-2xl border bg-popover pb-[calc(1rem+env(safe-area-inset-bottom))] text-popover-foreground shadow-[0_-8px_30px_rgb(0_0_0/0.18)] animate-in slide-in-from-bottom-6 duration-200 sm:bottom-4 sm:rounded-2xl sm:pb-4"
+      className={cn("fixed inset-x-0 bottom-0 z-50 mx-auto w-full", expanded ? "max-h-[92dvh]" : "max-h-[62dvh]", " max-w-xl overflow-y-auto rounded-t-2xl border bg-popover pb-[calc(1rem+env(safe-area-inset-bottom))] text-popover-foreground shadow-[0_-8px_30px_rgb(0_0_0/0.18)] animate-in slide-in-from-bottom-6 duration-200 sm:bottom-4 sm:rounded-2xl sm:pb-4")}
     >
       <div className="sticky top-0 z-10 flex items-start gap-2 border-b bg-popover/95 px-4 pb-3 pt-3 backdrop-blur">
         <div className="min-w-0 flex-1" dir="ltr">
@@ -243,6 +269,18 @@ export function TranslationPanel({
         {canSpeak() && (
           <Button variant="ghost" size="icon-sm" aria-label={t("translate.pronounce")} onClick={() => speak(isSentence || !r ? request.surface : r.lemma)}>
             <Volume2 />
+          </Button>
+        )}
+        {r && !isSentence && (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={expanded ? t("translate.collapse") : t("translate.expand")}
+            aria-expanded={expanded}
+            onClick={() => setExpanded((e) => !e)}
+            data-testid="expand-translation"
+          >
+            {expanded ? <ChevronsDown /> : <ChevronsUp />}
           </Button>
         )}
         <Button variant="ghost" size="icon-sm" aria-label={t("common.close")} onClick={onClose}>
@@ -300,11 +338,24 @@ export function TranslationPanel({
                 {r.example_he && <p dir="rtl" lang="he" className="mt-1 text-muted-foreground">{r.example_he}</p>}
               </div>
             )}
-            {!isSentence && r.word_family?.length > 0 && (
-              <div>
+            {!isSentence && (family.length > 0 || expanded) && (
+              <div data-testid="word-forms">
                 <p className="mb-1 text-sm font-semibold">{t("translate.wordFamily")}</p>
-                <WordFamily items={r.word_family} />
+                {family.length > 0 ? (
+                  <WordFamily items={family} />
+                ) : full.isFetching ? (
+                  <div className="space-y-2" aria-busy="true"><Skeleton className="h-4 w-3/4" /><Skeleton className="h-4 w-2/3" /></div>
+                ) : full.error ? (
+                  <p className="text-sm text-destructive">{aiErrorMessage(t, full.error)}</p>
+                ) : (
+                  <p className="text-sm text-muted-foreground">{t("translate.noForms")}</p>
+                )}
               </div>
+            )}
+            {!expanded && !isSentence && family.length === 0 && (
+              <Button variant="outline" size="sm" className="w-full" onClick={() => setExpanded(true)} data-testid="show-forms">
+                <ChevronsUp /> {t("translate.expand")}
+              </Button>
             )}
             {(r.key_words?.length ?? 0) > 0 && (
               <KeyWords

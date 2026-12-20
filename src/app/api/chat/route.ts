@@ -9,6 +9,8 @@ const body = z.object({
   message: z.string().min(1).max(2000),
   corrections: z.boolean().default(true),
   passage: z.string().max(6000).optional(),
+  /** Words of the daily reading to bring into the conversation. */
+  words: z.array(z.string().min(1).max(80)).max(20).optional(),
 });
 
 export const POST = authedRoute(body, async ({ supabase, userId, store }, input) => {

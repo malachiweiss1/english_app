@@ -8,6 +8,7 @@ import { ArrowLeft, Check, CheckCheck, PartyPopper, RotateCcw, X } from "lucide-
 import { buildPairs, PAIR_SOURCE_TYPES, type AttemptRow, type SentencePair } from "@/lib/practice/sentence-pairs";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { requireUserId } from "@/lib/data/hooks";
+import { useDailyState } from "@/lib/daily/session";
 import { useT } from "@/lib/i18n/context";
 import { textDir } from "@/lib/text/direction";
 import { cn } from "@/lib/utils";
@@ -32,15 +33,19 @@ export function SentencePairsView() {
   const { t } = useT();
   const supabase = getSupabaseBrowserClient();
 
+  // Pairs from exercises on the daily reading's words come first (all pairs when there are none).
+  const daily = useDailyState();
+  const focusId = daily.data?.focus?.id ?? null;
   const pairsQuery = useQuery({
-    queryKey: ["sentence-pairs"],
+    queryKey: ["sentence-pairs", focusId],
+    enabled: !daily.isLoading,
     staleTime: Infinity,
     gcTime: 0,
     queryFn: async () => {
       const [attempts, dismissals] = await Promise.all([
         supabase
           .from("exercise_attempts")
-          .select("id, answer, exercise_type, created_at, feedback, exercises(prompt)")
+          .select("id, answer, exercise_type, created_at, feedback, exercises(prompt, daily_session_id)")
           .in("exercise_type", [...PAIR_SOURCE_TYPES])
           .order("created_at", { ascending: false })
           .limit(500),
@@ -49,7 +54,9 @@ export function SentencePairsView() {
       if (attempts.error) throw attempts.error;
       // Without the dismissals table (database not updated yet) pairs still work; removing does not.
       const dismissed = dismissals.error ? [] : (dismissals.data ?? []).map((d) => d.attempt_id);
-      const pairs = buildPairs((attempts.data ?? []) as unknown as AttemptRow[], dismissed);
+      const rows = (attempts.data ?? []) as unknown as (AttemptRow & { exercises?: { daily_session_id?: string | null } | null })[];
+      const focused = focusId ? buildPairs(rows.filter((r) => r.exercises?.daily_session_id === focusId), dismissed) : [];
+      const pairs = focused.length ? focused : buildPairs(rows, dismissed);
       return {
         queue: shuffle(pairs).map((p) => ({ ...p, correctFirst: Math.random() < 0.5 })),
         dismissedCount: dismissed.length,

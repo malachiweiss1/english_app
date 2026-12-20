@@ -31,6 +31,10 @@ export function db() {
 export async function setAiMode(mode: "ok" | "quota") {
   await fetch(`${FAKE_AI}/__control`, { method: "POST", body: JSON.stringify({ mode }) });
 }
+/** The latest prompts the fake AI received (system start, last user message). */
+export async function aiPrompts(): Promise<{ system: string; user: string }[]> {
+  return ((await (await fetch(`${FAKE_AI}/__stats`)).json()) as { prompts: { system: string; user: string }[] }).prompts;
+}
 export async function aiCalls(): Promise<number> {
   return ((await (await fetch(`${FAKE_AI}/__stats`)).json()) as { calls: number }).calls;
 }

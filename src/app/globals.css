@@ -179,6 +179,12 @@
 .reader-text .w.range {
   background: color-mix(in oklch, var(--primary) 22%, transparent);
 }
+/* Daily reading: a word that is part of a multi-word expression ("lay down"). */
+.reader-text .w.ph {
+  text-decoration: underline dotted color-mix(in oklab, var(--primary) 60%, transparent);
+  text-underline-offset: 0.25em;
+}
+
 /* "I read up to here" marker (long press). */
 .reader-text .w.marked {
   background: #facc15;

@@ -9,6 +9,7 @@ import { scheduleReview, type CardRow, type ReviewRating } from "@/lib/srs/fsrs"
 import { buildChoices, cardPair, type ChoiceWord } from "@/lib/srs/choices";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { queryKeys } from "@/lib/data/hooks";
+import { dailyWordsOf, useDailyState } from "@/lib/daily/session";
 import { useT } from "@/lib/i18n/context";
 import { canSpeak, speak } from "@/lib/reader/speech";
 import { parseWordFamily } from "@/lib/ai/schemas";
@@ -60,11 +61,31 @@ export function ReviewSession() {
   const queryClient = useQueryClient();
   const supabase = getSupabaseBrowserClient();
 
+  // Synced with the daily reading: by default the cards of the words tapped there.
+  const daily = useDailyState();
+  const focusIds = useMemo(
+    () => [...new Set(dailyWordsOf(daily.data?.focus).flatMap((w) => (w.vocabulary_id ? [w.vocabulary_id] : [])))],
+    [daily.data],
+  );
+  const [mode, setMode] = useState<"today" | "all" | null>(null);
+  const effectiveMode = mode ?? (focusIds.length ? "today" : "all");
+
   const sessionQuery = useQuery({
-    queryKey: ["review-session"],
+    queryKey: ["review-session", effectiveMode, focusIds],
     staleTime: Infinity,
     gcTime: 0,
+    enabled: !daily.isLoading,
     queryFn: async () => {
+      if (effectiveMode === "today") {
+        const [{ data, error }, { data: pool }] = await Promise.all([
+          supabase.from("vocabulary_cards").select(CARD_FIELDS).in("vocabulary_id", focusIds),
+          supabase.from("vocabulary").select("id, word, lemma, translation_he, word_family").limit(500),
+        ]);
+        if (error) throw error;
+        // English→Hebrew for every word first, then the reverse.
+        const cards = (data as unknown as ReviewCard[]) ?? [];
+        return { cards: [...cards.filter((c) => c.direction === "en_he"), ...cards.filter((c) => c.direction === "he_en")], pool: (pool ?? []) as ChoiceWord[] };
+      }
       const [{ data: settings }, dueRes] = await Promise.all([
         supabase.from("user_settings").select("new_cards_per_day, timezone").single(),
         supabase.from("vocabulary_cards").select(CARD_FIELDS).neq("state", 0).lte("due", new Date().toISOString()).order("due").limit(200),
@@ -189,16 +210,32 @@ export function ReviewSession() {
       {queue && queue.length > 0 && <Badge variant="secondary">{t("review.remaining", { n: queue.length })}</Badge>}
     </div>
   );
+  const switchMode = (next: "today" | "all") => {
+    if (next === effectiveMode) return;
+    setMode(next);
+    setQueue(null);
+    setDone(0);
+  };
+  const modes = focusIds.length > 0 && (
+    <div className="mb-4 grid grid-cols-2 gap-2" role="group">
+      {(["today", "all"] as const).map((m) => (
+        <Button key={m} size="sm" variant={effectiveMode === m ? "default" : "outline"} aria-pressed={effectiveMode === m} onClick={() => switchMode(m)} data-testid={`review-mode-${m}`}>
+          {t(m === "today" ? "review.todayOnly" : "review.allDue")}
+        </Button>
+      ))}
+    </div>
+  );
+  const withModes = <>{header}{modes}</>;
 
   if (sessionQuery.isLoading || queue === null) {
-    if (sessionQuery.error) return <div>{header}<ErrorState message={t("common.error")} onRetry={() => sessionQuery.refetch()} retryLabel={t("common.retry")} /></div>;
-    return <div>{header}<Skeleton className="h-72" /></div>;
+    if (sessionQuery.error) return <div>{withModes}<ErrorState message={t("common.error")} onRetry={() => sessionQuery.refetch()} retryLabel={t("common.retry")} /></div>;
+    return <div>{withModes}<Skeleton className="h-72" /></div>;
   }
 
   if (!card) {
     return (
       <div>
-        {header}
+        {withModes}
         {done > 0 ? (
           <EmptyState
             icon={<PartyPopper className="text-xp" />}
@@ -222,7 +259,7 @@ export function ReviewSession() {
 
   return (
     <div className="mx-auto max-w-lg">
-      {header}
+      {withModes}
       <Progress value={(done / Math.max(1, total)) * 100} className="mb-4" />
       <Card className="flex min-h-[22rem] flex-col p-5" data-testid="flashcard">
         <div className="mb-3 flex items-center justify-between text-xs text-muted-foreground">

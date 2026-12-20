@@ -4,10 +4,12 @@ import { useQuery } from "@tanstack/react-query";
 import { getBookFile, openBookDocument } from "@/lib/books";
 import type { BookDocument } from "@/lib/books/types";
 import type { TranslationResult } from "@/lib/ai/schemas";
+import { requireUserId } from "@/lib/data/hooks";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { parseLocation, pickLatestPosition, readLocalPosition, type ReaderLocation, type StoredPosition } from "@/lib/reader/position";
 import type { ParagraphRef } from "./chunk";
 import { DEFAULT_DAILY_WORDS } from "./chunk";
+import type { DailyWord } from "./practice";
 
 /** marking: the passage is still being prepared (its words and summary); reading: ready. */
 export type DailyStatus = "marking" | "reading" | "practice" | "done";
@@ -36,12 +38,24 @@ export interface DailySession {
   translations: Record<string, DailyTranslation>;
   summary_he: string | null;
   practice: { correct: number; total: number } | null;
+  /** Multi-word expressions of the passage ("lay down"); null until prepared. */
+  phrases?: DailyPhrase[] | null;
+}
+
+/** A multi-word expression as written in the passage, and its meaning there. */
+export interface DailyPhrase {
+  text: string;
+  result: TranslationResult;
 }
 
 export interface DailyState {
   today: string;
+  /** The daily book: the one chosen, else the one read last. */
+  book_id: string | null;
   session: DailySession | null;
   previous: DailySession | null;
+  /** The latest passage of this book with words to practise: what all practice is about. */
+  focus: DailySession | null;
 }
 
 export const dailyKey = ["daily-state"] as const;
@@ -66,6 +80,20 @@ export function useDailyTarget() {
       return data?.target ?? DEFAULT_DAILY_WORDS;
     },
   });
+}
+
+/** Chooses the book for daily reading (each book has its own daily passages and practice). */
+export async function setDailyBook(bookId: string) {
+  const userId = await requireUserId();
+  const { error } = await getSupabaseBrowserClient().from("user_settings").update({ daily_book_id: bookId }).eq("user_id", userId);
+  if (error) throw error;
+}
+
+/** The words tapped while reading a passage: that day's words (saved, and practised). */
+export function dailyWordsOf(session: Pick<DailySession, "translations"> | null | undefined): DailyWord[] {
+  return Object.entries(session?.translations ?? {})
+    .filter(([key, r]) => !isGlossKey(key) && r.surface && r.sentence)
+    .map(([key, r]) => ({ key, surface: r.surface!, sentence: r.sentence!, lemma: r.lemma, translation_he: r.translation_he, vocabulary_id: r.vocabulary_id }));
 }
 
 export async function updateDailySession(id: string, patch: Partial<Omit<DailySession, "id">>) {
@@ -166,4 +194,36 @@ export function nextDate(date: string): string {
   const d = new Date(`${date}T12:00:00Z`);
   d.setUTCDate(d.getUTCDate() + 1);
   return d.toISOString().slice(0, 10);
+}
+
+export interface PhraseRange {
+  start: number;
+  end: number;
+  /** The phrase as listed (lower case): its key in the prepared phrases. */
+  phrase: string;
+}
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Where the passage's multi-word expressions occur in a paragraph (longest first, never overlapping). */
+export function phraseRanges(text: string, phrases: string[]): PhraseRange[] {
+  const ranges: PhraseRange[] = [];
+  const sorted = [...new Set(phrases.map((p) => p.trim().toLowerCase()))].filter((p) => p.includes(" ")).sort((a, b) => b.length - a.length);
+  for (const phrase of sorted) {
+    const pattern = new RegExp(`(^|[^\\p{L}'’])(${phrase.split(/\s+/).map(escapeRe).join("\\s+")})(?![\\p{L}])`, "giu");
+    for (const m of text.matchAll(pattern)) {
+      const start = (m.index ?? 0) + m[1].length;
+      const end = start + m[2].length;
+      if (ranges.some((r) => start < r.end && end > r.start)) continue;
+      ranges.push({ start, end, phrase });
+    }
+  }
+  return ranges.sort((a, b) => a.start - b.start);
+}
+
+/** Prepared phrases by their lower-case text. */
+export function phrasesOf(list: DailyPhrase[] | null | undefined): Record<string, TranslationResult> {
+  const out: Record<string, TranslationResult> = {};
+  for (const p of list ?? []) out[p.text.trim().toLowerCase()] = p.result;
+  return out;
 }

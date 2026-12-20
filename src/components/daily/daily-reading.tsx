@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { BookOpen, CalendarCheck, CheckCircle2, CircleCheck, PartyPopper, Sparkles } from "lucide-react";
 import { toast } from "sonner";
@@ -10,11 +11,11 @@ import { endMark, markKey } from "@/lib/daily/chunk";
 import type { DailyWord } from "@/lib/daily/practice";
 import { createPassage, preparePassage, usePreparation } from "@/lib/daily/prepare";
 import {
-  dailyKey, glossaryOf, isGlossKey, mergeDailyTranslations, nextDate, openBookForDaily, readPassage, updateDailySession,
+  dailyKey, dailyWordsOf, glossaryOf, phraseRanges, phrasesOf, setDailyBook, mergeDailyTranslations, nextDate, openBookForDaily, readPassage, updateDailySession,
   useDailyState, useDailyTarget, wordForm,
   type DailySession, type DailyTranslation, type PassageParagraph,
 } from "@/lib/daily/session";
-import { queryKeys, requireUserId, useDashboard } from "@/lib/data/hooks";
+import { apiFetch, queryKeys, requireUserId, useBooks } from "@/lib/data/hooks";
 import { useT } from "@/lib/i18n/context";
 import { getDeviceId, writeLocalPosition } from "@/lib/reader/position";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -25,6 +26,8 @@ import { PageHeader } from "@/components/app/nav";
 import { TranslationPanel, type TranslationRequest } from "@/components/reader/translation-panel";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Label, NativeSelect } from "@/components/ui/input";
+import { PracticeStations } from "@/components/practice/practice-hub";
 import { EmptyState, ErrorState, Progress, Skeleton, Spinner } from "@/components/ui/misc";
 import { DailyPractice } from "./daily-practice";
 
@@ -34,17 +37,57 @@ export function DailyReading() {
   const { t } = useT();
   const state = useDailyState();
   const target = useDailyTarget();
+  // "Quick quiz" from the practice page opens the day's quiz at once.
+  const quiz = useSearchParams().get("quiz") === "1";
 
   if (state.isLoading || target.isLoading) return <Skeleton className="h-64" />;
   if (state.isError || !state.data) return <ErrorState message={t("common.error")} onRetry={() => state.refetch()} retryLabel={t("common.retry")} />;
-  const { session, previous, today } = state.data;
+  const { session, previous, today, book_id, focus } = state.data;
   const goal = target.data ?? 200;
+  // The quiz of the latest passage with words (e.g. yesterday's, before today's is read).
+  const quizSession = quiz && focus && (!session || session.status === "marking" || session.status === "reading") ? focus : null;
   return (
     <div className="space-y-4" data-testid="daily-reading">
       <PageHeader title={t("daily.title")} subtitle={t("daily.subtitle", { n: goal.toLocaleString() })} />
-      {session
-        ? <SessionView key={session.id} session={session} previous={previous} today={today} target={goal} />
-        : <StartScreen today={today} previous={previous} target={goal} />}
+      <BookPicker bookId={book_id} />
+      {quizSession
+        ? <SessionView key={`quiz:${quizSession.id}`} session={quizSession} previous={null} today={today} target={goal} startQuiz />
+        : session
+          ? <SessionView key={session.id} session={session} previous={previous} today={today} target={goal} startQuiz={quiz} />
+          : <StartScreen today={today} previous={previous} target={goal} bookId={book_id} />}
+    </div>
+  );
+}
+
+/** The daily book: each book has its own daily passages and practice. */
+function BookPicker({ bookId }: { bookId: string | null }) {
+  const { t } = useT();
+  const queryClient = useQueryClient();
+  const { data: books } = useBooks();
+  const [busy, setBusy] = useState(false);
+  const readable = (books ?? []).filter((b) => b.text_status !== "scanned");
+  if (readable.length < 2 || !bookId) return null;
+
+  async function choose(id: string) {
+    setBusy(true);
+    try {
+      await setDailyBook(id);
+      await queryClient.invalidateQueries({ queryKey: dailyKey });
+      queryClient.invalidateQueries({ queryKey: ["daily-upcoming"] });
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : t("common.error"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="space-y-1">
+      <Label htmlFor="daily-book">{t("daily.chooseBook")}</Label>
+      <NativeSelect id="daily-book" value={bookId} disabled={busy} onChange={(e) => void choose(e.target.value)} data-testid="daily-book">
+        {readable.map((b) => <option key={b.id} value={b.id}>{b.title}</option>)}
+      </NativeSelect>
+      <p className="text-xs text-muted-foreground">{t("daily.bookHint")}</p>
     </div>
   );
 }
@@ -65,11 +108,11 @@ function PreviousSummary({ previous }: { previous: DailySession | null }) {
 }
 
 /** Shown only when no passage was made automatically (e.g. no book yet, or the book is finished). */
-function StartScreen({ today, previous, target }: { today: string; previous: DailySession | null; target: number }) {
+function StartScreen({ today, previous, target, bookId }: { today: string; previous: DailySession | null; target: number; bookId: string | null }) {
   const { t } = useT();
   const queryClient = useQueryClient();
-  const dashboard = useDashboard();
-  const book = dashboard.data?.current_book;
+  const books = useBooks();
+  const book = books.data?.find((b) => b.id === bookId);
   const [busy, setBusy] = useState(false);
 
   async function start() {
@@ -79,7 +122,7 @@ function StartScreen({ today, previous, target }: { today: string; previous: Dai
       const created = await createPassage({ bookId: book.id, date: today, start: "position", target });
       if (!created) {
         // Either the book is finished, or the passage was just made elsewhere.
-        const { data } = await getSupabaseBrowserClient().from("daily_sessions").select("id").eq("session_date", today).maybeSingle();
+        const { data } = await getSupabaseBrowserClient().from("daily_sessions").select("id").eq("session_date", today).eq("book_id", book.id).maybeSingle();
         if (!data) toast.info(t("daily.bookFinished"));
       }
       await queryClient.invalidateQueries({ queryKey: dailyKey });
@@ -93,7 +136,7 @@ function StartScreen({ today, previous, target }: { today: string; previous: Dai
   return (
     <>
       <PreviousSummary previous={previous} />
-      {dashboard.isLoading ? (
+      {books.isLoading ? (
         <Skeleton className="h-40" />
       ) : !book ? (
         <EmptyState
@@ -141,28 +184,31 @@ function usePassage(session: DailySession) {
 }
 
 /** Tomorrow's passage, once made (it is prepared in the background). */
-function useUpcoming(today: string) {
+function useUpcoming(today: string, bookId: string | null) {
   return useQuery({
-    queryKey: ["daily-upcoming", today],
+    queryKey: ["daily-upcoming", today, bookId],
+    enabled: !!bookId,
     queryFn: async () => {
       const { data } = await getSupabaseBrowserClient()
-        .from("daily_sessions").select("*").gt("session_date", today).order("session_date").limit(1).maybeSingle();
+        .from("daily_sessions").select("*").gt("session_date", today).eq("book_id", bookId!).order("session_date").limit(1).maybeSingle();
       return (data as unknown as DailySession | null) ?? null;
     },
   });
 }
 
-function SessionView({ session, previous, today, target }: { session: DailySession; previous: DailySession | null; today: string; target: number }) {
+function SessionView({ session, previous, today, target, startQuiz = false }: {
+  session: DailySession; previous: DailySession | null; today: string; target: number; startQuiz?: boolean;
+}) {
   const { t } = useT();
   const queryClient = useQueryClient();
   const passage = usePassage(session);
   const prep = usePreparation(session.id);
-  const upcoming = useUpcoming(today);
+  const upcoming = useUpcoming(today, session.book_id);
   const upcomingPrep = usePreparation(upcoming.data?.id);
   const [translations, setTranslations] = useState<Record<string, DailyTranslation>>(session.translations ?? {});
   const [request, setRequest] = useState<(TranslationRequest & { key: string }) | null>(null);
   const [busy, setBusy] = useState(false);
-  const [practising, setPractising] = useState(false);
+  const [practising, setPractising] = useState(startQuiz);
   const status = session.status;
   const preparing = status === "marking";
 
@@ -173,13 +219,19 @@ function SessionView({ session, previous, today, target }: { session: DailySessi
 
   /** Every word's prepared meaning: stored ones, plus those arriving right now. */
   const glossary = useMemo(() => ({ ...glossaryOf(translations), ...prep?.glossary }), [translations, prep?.glossary]);
+  /** Multi-word expressions ("lay down"): a tap on any of their words shows the whole expression. */
+  const phrases = useMemo(() => phrasesOf(prep?.phrases ?? session.phrases), [prep?.phrases, session.phrases]);
+  const phraseList = useMemo(() => Object.keys(phrases), [phrases]);
+  /** Today's words: the ones tapped while reading (saved to the vocabulary). */
+  const words: DailyWord[] = useMemo(() => dailyWordsOf({ translations }), [translations]);
 
   function onTap(event: React.MouseEvent) {
     const span = (event.target as HTMLElement).closest<HTMLElement>(".w");
     if (!span || !passage.data) return;
     const p = passage.data.paragraphs[Number(span.dataset.p)];
-    const start = Number(span.dataset.s);
-    const end = Number(span.dataset.e);
+    const inPhrase = span.dataset.ps !== undefined;
+    const start = Number(inPhrase ? span.dataset.ps : span.dataset.s);
+    const end = Number(inPhrase ? span.dataset.pe : span.dataset.e);
     if (!p) return;
     const text = p.content.text;
     const ctx = extractSentence(text, start, end);
@@ -213,19 +265,21 @@ function SessionView({ session, previous, today, target }: { session: DailySessi
         });
         await getSupabaseBrowserClient().rpc("record_words_read", { p_book_id: session.book_id, p_words: session.word_count });
       }
-      const hasWords = Object.keys(translations).some((k) => !isGlossKey(k));
-      await updateDailySession(session.id, { status: hasWords ? "practice" : "done" });
+      await updateDailySession(session.id, { status: "done" });
       queryClient.invalidateQueries({ queryKey: queryKeys.dashboard });
       queryClient.invalidateQueries({ queryKey: queryKeys.book(session.book_id) });
+
+      // The word exercises are made now, in the background, so the stations open at once.
+      if (words.length) void prefetchExercises(session.id, session.book_id);
 
       // Tomorrow's passage starts with the next paragraph.
       const bookId = session.book_id;
       const tomorrow = nextDate(today);
       void createPassage({ bookId, date: tomorrow, start: { section: session.end_loc.section, block: session.end_loc.block + 1 }, target })
         .then(async (next) => {
-          await queryClient.invalidateQueries({ queryKey: ["daily-upcoming", today] });
+          await queryClient.invalidateQueries({ queryKey: ["daily-upcoming"] });
           if (next) await preparePassage(next);
-          await queryClient.invalidateQueries({ queryKey: ["daily-upcoming", today] });
+          await queryClient.invalidateQueries({ queryKey: ["daily-upcoming"] });
         })
         .catch(() => undefined);
 
@@ -239,23 +293,16 @@ function SessionView({ session, previous, today, target }: { session: DailySessi
   }
 
   async function finishPractice(result: { correct: number; total: number }) {
-    if (status === "done") {
-      setPractising(false);
-      return;
+    // The best result of the day's quiz is kept.
+    if (result.total && (!session.practice || result.correct / result.total >= session.practice.correct / Math.max(1, session.practice.total))) {
+      await updateDailySession(session.id, { practice: result }).catch(() => undefined);
     }
-    await updateDailySession(session.id, { status: "done", practice: result }).catch(() => undefined);
     queryClient.invalidateQueries({ queryKey: queryKeys.dashboard });
     await queryClient.invalidateQueries({ queryKey: dailyKey });
     setPractising(false);
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  /** Today's words: the ones tapped while reading (saved to the vocabulary). */
-  const words: DailyWord[] = useMemo(
-    () => Object.entries(translations)
-      .filter(([key, r]) => !isGlossKey(key) && r.surface && r.sentence)
-      .map(([key, r]) => ({ key, surface: r.surface!, sentence: r.sentence!, lemma: r.lemma, translation_he: r.translation_he, vocabulary_id: r.vocabulary_id })),
-    [translations],
-  );
 
   const tomorrowStatus = upcoming.data
     ? upcoming.data.status !== "marking" || upcomingPrep?.ready
@@ -266,22 +313,20 @@ function SessionView({ session, previous, today, target }: { session: DailySessi
   if (passage.isLoading) return <Skeleton className="h-96" />;
   if (passage.isError || !passage.data) return <ErrorState message={t("daily.loadError")} onRetry={() => passage.refetch()} retryLabel={t("common.retry")} />;
 
-  if (practising || status === "practice") {
+  if (practising) {
     return (
       <>
         <Steps status="practice" />
         <DailyPractice words={words} seed={session.id} onDone={finishPractice} />
-        {status === "practice" && (
-          <Button variant="link" className="w-full text-muted-foreground" onClick={() => finishPractice({ correct: 0, total: 0 })} data-testid="skip-practice">
-            {t("daily.skipPractice")}
-          </Button>
-        )}
-        {tomorrowStatus}
+        <Button variant="link" className="w-full text-muted-foreground" onClick={() => setPractising(false)} data-testid="skip-practice">
+          {t("common.back")}
+        </Button>
       </>
     );
   }
 
-  if (status === "done") {
+  // After reading: every practice station at once, about the words tapped today (also later, from Practice).
+  if (status === "practice" || status === "done") {
     return (
       <>
         <Card className="space-y-2 p-5 text-center" data-testid="daily-done">
@@ -293,6 +338,13 @@ function SessionView({ session, previous, today, target }: { session: DailySessi
           </p>
           <div className="flex justify-center">{tomorrowStatus}</div>
         </Card>
+        {words.length > 0 && (
+          <section className="space-y-2">
+            <h2 className="font-semibold">{t("daily.stationsTitle")}</h2>
+            <p className="text-sm text-muted-foreground">{t("daily.stationsHint")}</p>
+            <PracticeStations focus={{ ...session, translations }} onQuiz={() => setPractising(true)} />
+          </section>
+        )}
         {session.summary_he && (
           <Card className="p-4" data-testid="today-summary">
             <p className="mb-1 text-sm font-semibold">{t("daily.summaryTitle")}</p>
@@ -300,10 +352,7 @@ function SessionView({ session, previous, today, target }: { session: DailySessi
             <p className="mt-2 text-xs text-muted-foreground">{t("daily.summaryTomorrow")}</p>
           </Card>
         )}
-        <div className="grid gap-2 sm:grid-cols-2">
-          {words.length > 0 && <Button variant="outline" onClick={() => setPractising(true)}>{t("daily.practiceAgain")}</Button>}
-          {session.book_id && <Button asChild><Link href={`/read/${session.book_id}`}><BookOpen /> {t("daily.readMore")}</Link></Button>}
-        </div>
+        {session.book_id && <Button asChild variant="outline" className="w-full"><Link href={`/read/${session.book_id}`}><BookOpen /> {t("daily.readMore")}</Link></Button>}
       </>
     );
   }
@@ -334,6 +383,7 @@ function SessionView({ session, previous, today, target }: { session: DailySessi
               key={`${p.section}:${p.block}`}
               index={i}
               paragraph={p}
+              phrases={phraseList}
               classFor={(start) => {
                 const key = markKey({ section: p.section, block: p.block, start });
                 return cn(translations[key] && "saved", request?.key === key && "active");
@@ -354,7 +404,8 @@ function SessionView({ session, previous, today, target }: { session: DailySessi
           request={request}
           bookId={session.book_id ?? undefined}
           // A word tapped before keeps its saved meaning; any other word has its prepared one.
-          preset={translations[request.key] ?? glossary[wordForm(request.surface)]}
+          preset={translations[request.key] ?? phrases[request.surface.replace(/\s+/g, " ").toLowerCase()] ?? glossary[wordForm(request.surface)]}
+          autoSave
           savedVocabularyId={translations[request.key]?.vocabulary_id}
           onSaved={(vocabularyId, result) => {
             // Words looked up while reading become today's words (and its practice).
@@ -368,6 +419,17 @@ function SessionView({ session, previous, today, target }: { session: DailySessi
       )}
     </>
   );
+}
+
+/** Stations whose exercises are built around the day's words. */
+const PREFETCH_TYPES = ["fill_blank", "translation", "sentence_construction"] as const;
+
+async function prefetchExercises(dailySessionId: string, bookId: string) {
+  if (localStorage.getItem("ej:dailyPrep") === "off") return;
+  for (const type of PREFETCH_TYPES) {
+    // One at a time (the free AI quota allows only a few requests a minute); a failure only means waiting later.
+    await apiFetch("/api/exercises/next", { type, bookId, dailySessionId }).catch(() => undefined);
+  }
 }
 
 function Steps({ status }: { status: "reading" | "practice" }) {
@@ -389,15 +451,34 @@ function Steps({ status }: { status: "reading" | "practice" }) {
 }
 
 /** One paragraph with every word tappable (offsets in data attributes, like the reader). */
-function DailyParagraph({ paragraph, index, classFor }: { paragraph: PassageParagraph; index: number; classFor: (start: number) => string | undefined }) {
-  const tokens = useMemo(() => tokenize(paragraph.content.text), [paragraph.content.text]);
-  const children = tokens.map((token) =>
-    token.kind !== "word" ? token.text : (
-      <span key={token.start} className={cn("w", classFor(token.start))} data-p={index} data-s={token.start} data-e={token.end}>
+function DailyParagraph({ paragraph, index, phrases, classFor }: {
+  paragraph: PassageParagraph;
+  index: number;
+  phrases: string[];
+  /** Classes for a word (or a whole expression) starting at this offset. */
+  classFor: (start: number) => string | undefined;
+}) {
+  const text = paragraph.content.text;
+  const tokens = useMemo(() => tokenize(text), [text]);
+  const ranges = useMemo(() => phraseRanges(text, phrases), [text, phrases]);
+  const children = tokens.map((token) => {
+    if (token.kind !== "word") return token.text;
+    // A word of an expression stands for the whole expression (its key is where it starts).
+    const range = ranges.find((r) => token.start >= r.start && token.end <= r.end);
+    return (
+      <span
+        key={token.start}
+        className={cn("w", range && "ph", classFor(range ? range.start : token.start))}
+        data-p={index}
+        data-s={token.start}
+        data-e={token.end}
+        data-ps={range?.start}
+        data-pe={range?.end}
+      >
         {token.text}
       </span>
-    ),
-  );
+    );
+  });
   if (paragraph.content.type === "h") return <h2 dir="auto">{children}</h2>;
   if (paragraph.content.type === "quote") return <blockquote dir="auto">{children}</blockquote>;
   return <p dir="auto">{children}</p>;

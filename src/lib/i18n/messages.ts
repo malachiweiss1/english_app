@@ -41,6 +41,9 @@ export const en = {
     read: "Read", scannedBadge: "Scanned", partialBadge: "Partial", finished: "Finished", notStarted: "Not started", pages: "{n} pages", sections: "{n} sections",
   },
   daily: {
+    chooseBook: "Daily book", bookHint: "Each book has its own daily passage and practice; the vocabulary has all your words.",
+    stationsTitle: "Practise today’s words", stationsHint: "Every exercise below is about the words you tapped. Come back to them any time — they stay until the next reading.",
+    quiz: "Quick quiz", quizDesc: "Meanings, then each word in its book sentence.",
     title: "Today’s reading", subtitle: "About {n} words a day, whole paragraphs",
     previousTitle: "Last time you read", todayFrom: "Today’s passage from",
     how1: "Every word of the passage is translated ahead of time, with a summary.", how2: "Read: a tap on any word shows its meaning instantly, with no AI call.", how3: "Practise the words you tapped. The summary is shown tomorrow as a reminder.",
@@ -62,7 +65,7 @@ export const en = {
   },
   dbUpdate: {
     title: "Database update needed", body: "Some features are waiting for a one-time update of your Supabase database:",
-    items: { reading_words: "Daily goal in words read (instead of minutes)", word_family: "Word forms on saved words", sentence_pairs: "Removing pairs in “Which sentence is correct?”", difficulty: "“Too easy” / “Too hard” in exercises", daily_sessions: "Today’s reading (mark words, read, practise, summary)" },
+    items: { reading_words: "Daily goal in words read (instead of minutes)", word_family: "Word forms on saved words", sentence_pairs: "Removing pairs in “Which sentence is correct?”", difficulty: "“Too easy” / “Too hard” in exercises", daily_sessions: "Today’s reading (read, practise, summary)", daily_books: "Daily reading per book, phrases, practice on the day’s words" },
     step1: "Open and copy the whole file", step2: "In Supabase: SQL Editor → New query → paste → Run.", step3: "Reload this page. (The file is safe to run more than once.)",
   },
   pairs: {
@@ -92,6 +95,7 @@ export const en = {
     activeTime: "Active reading time today: {n} min",
   },
   translate: {
+    expand: "Word forms and more", collapse: "Less", noForms: "No other forms for this word.",
     translating: "Translating…", lemma: "Dictionary form", pos: "Part of speech", definition: "Definition",
     example: "Example", pronounce: "Pronounce", add: "Add to vocabulary", added: "Added to vocabulary", remove: "Remove", removed: "Removed from vocabulary", wordFamily: "Word forms", again: "Translation looks wrong? Translate again", inflections: "Forms of the word", related: "Same root",
     saved: "Saved", alternatives: "Also:", fallback: "AI unavailable — showing a meaning saved from another context.", reused: "Translated before (no AI call). It came from another sentence, so check it fits here.", inContext: "Translate for this sentence", removeHighlight: "Remove highlight", fromMemory: "Translated before — shown from memory, no AI.", fromVocabulary: "From your vocabulary — no AI.", slow: "Still translating… the AI service is slow right now.", keyWords: "Hard words here", keyWordsHint: "Tap + to add a word to your vocabulary.", addWord: "Add “{word}” to vocabulary", removeWord: "Remove “{word}” from vocabulary", addAll: "Add all", wordsAdded: "Words added to your vocabulary",
@@ -107,6 +111,7 @@ export const en = {
     lapses: "Lapses", edit: "Edit word", sentence: "Sentence", never: "Not yet reviewed", count: "{n} words",
   },
   review: {
+    todayOnly: "Today’s words", allDue: "All due cards",
     title: "Flashcards",
     inBook: "In the book", chooseHe: "Choose the correct translation", chooseEn: "Choose the English word", wrongChoice: "Not this time. It will come back soon.",
     correct: "Correct!",
@@ -115,6 +120,7 @@ export const en = {
     enHe: "English → Hebrew", heEn: "Hebrew → English", remaining: "{n} left", stale: "This card was already reviewed on another device.",
   },
   practice: {
+    focusTitle: "Today’s words · {book}", focusHint: "All exercises are about the words you tapped in today’s reading.", focusDone: "{n} done",
     title: "Practice", subtitle: "Exercises built from your books and vocabulary.",
     types: {
       translation: "Hebrew → English", fill_blank: "Fill in the blank", grammar_correction: "Grammar correction",
@@ -222,6 +228,9 @@ export const he: Messages = {
     read: "קרא", scannedBadge: "סרוק", partialBadge: "חלקי", finished: "הסתיים", notStarted: "טרם התחיל", pages: "{n} עמודים", sections: "{n} חלקים",
   },
   daily: {
+    chooseBook: "ספר לקריאה היומית", bookHint: "לכל ספר קטע יומי ותרגול משלו; באוצר המילים מופיעות כל המילים.",
+    stationsTitle: "תחנות תרגול על מילות היום", stationsHint: "כל התרגולים כאן על המילים שלחצת עליהן. אפשר לחזור אליהם מתי שרוצים — הם נשארים עד הקריאה הבאה.",
+    quiz: "בוחן מהיר", quizDesc: "פירושים, ואז כל מילה במשפט שלה מהספר.",
     title: "הקריאה היומית", subtitle: "בערך {n} מילים ביום, בפסקאות שלמות",
     previousTitle: "בפעם הקודמת קראת", todayFrom: "הקטע של היום מתוך",
     how1: "כל המילים בקטע מתורגמות מראש, יחד עם סיכום.", how2: "קוראים: לחיצה על כל מילה מראה מיד את הפירוש, בלי פנייה ל-AI.", how3: "מתרגלים את המילים שלחצת עליהן. הסיכום יוצג מחר כתזכורת.",
@@ -243,7 +252,7 @@ export const he: Messages = {
   },
   dbUpdate: {
     title: "נדרש עדכון למסד הנתונים", body: "חלק מהתכונות מחכות לעדכון חד-פעמי של מסד הנתונים ב-Supabase:",
-    items: { reading_words: "אתגר יומי לפי מספר מילים (במקום דקות)", word_family: "הטיות של מילים שמורות", sentence_pairs: "הסרת זוגות ב\"איזה משפט נכון?\"", difficulty: "כפתורי \"קל מדי\" / \"קשה מדי\" בתרגילים", daily_sessions: "הקריאה היומית (סימון מילים, קריאה, תרגול וסיכום)" },
+    items: { reading_words: "אתגר יומי לפי מספר מילים (במקום דקות)", word_family: "הטיות של מילים שמורות", sentence_pairs: "הסרת זוגות ב\"איזה משפט נכון?\"", difficulty: "כפתורי \"קל מדי\" / \"קשה מדי\" בתרגילים", daily_sessions: "הקריאה היומית (קריאה, תרגול וסיכום)", daily_books: "קריאה יומית לכל ספר, צירופי מילים ותרגול על מילות היום" },
     step1: "פתח והעתק את כל הקובץ", step2: "ב-Supabase: SQL Editor ← New query ← הדבק ← Run.", step3: "רענן את הדף הזה. (מותר להריץ את הקובץ יותר מפעם אחת.)",
   },
   pairs: {
@@ -273,6 +282,7 @@ export const he: Messages = {
     activeTime: "זמן קריאה פעיל היום: {n} דק׳",
   },
   translate: {
+    expand: "הרחבה: הטיות של המילה", collapse: "פחות", noForms: "אין הטיות נוספות למילה הזו.",
     translating: "מתרגם…", lemma: "צורת מילון", pos: "חלק דיבר", definition: "הגדרה",
     example: "דוגמה", pronounce: "הגייה", add: "הוסף לאוצר המילים", added: "נוסף לאוצר המילים", remove: "הסרה", removed: "הוסר מאוצר המילים", wordFamily: "הטיות ומילים מאותו שורש", again: "התרגום נראה לא נכון? לתרגם שוב", inflections: "הטיות של המילה", related: "מאותו שורש",
     saved: "שמור", alternatives: "גם:", fallback: "ה-AI אינו זמין — מוצגת משמעות שנשמרה מהקשר אחר.", reused: "תורגם כבר בעבר (בלי AI). התרגום הגיע ממשפט אחר, אז ודא שהוא מתאים כאן.", inContext: "לתרגם לפי המשפט הזה", removeHighlight: "הסר סימון", fromMemory: "תורגם כבר — מוצג מהזיכרון, בלי AI.", fromVocabulary: "מאוצר המילים שלך — בלי AI.", slow: "עדיין מתרגם… שירות ה-AI איטי כרגע.", keyWords: "מילים קשות כאן", keyWordsHint: "לחץ + כדי להוסיף מילה לאוצר המילים.", addWord: "הוסף את “{word}” לאוצר המילים", removeWord: "הסר את “{word}” מאוצר המילים", addAll: "הוסף את כולן", wordsAdded: "המילים נוספו לאוצר המילים",
@@ -288,6 +298,7 @@ export const he: Messages = {
     lapses: "שכחות", edit: "עריכת מילה", sentence: "משפט", never: "טרם נבחנה", count: "{n} מילים",
   },
   review: {
+    todayOnly: "מילות היום", allDue: "כל הכרטיסים לחזרה",
     title: "כרטיסיות",
     inBook: "בספר", chooseHe: "בחר את התרגום הנכון", chooseEn: "בחר את המילה באנגלית", wrongChoice: "לא הפעם. המילה תחזור בקרוב.",
     correct: "נכון!",
@@ -296,6 +307,7 @@ export const he: Messages = {
     enHe: "אנגלית ← עברית", heEn: "עברית ← אנגלית", remaining: "נותרו {n}", stale: "כרטיסייה זו כבר נבחנה במכשיר אחר.",
   },
   practice: {
+    focusTitle: "מילות היום · {book}", focusHint: "כל התרגולים על המילים שלחצת עליהן בקריאה היומית.", focusDone: "{n} בוצעו",
     title: "תרגול", subtitle: "תרגילים שנבנים מהספרים ומאוצר המילים שלך.",
     types: {
       translation: "עברית ← אנגלית", fill_blank: "השלמת חסר", grammar_correction: "תיקון דקדוק",

@@ -67,6 +67,26 @@ describe("daily words translation", () => {
 
   it("trims an over-long summary instead of rejecting it", async () => {
     const fetch = async () => reply({ summary_he: "א".repeat(3000) });
-    expect(await summarizeDailyPassage("Some passage text.", "Book", store, { fetch, sleep: async () => {} })).toHaveLength(1500);
+    const out = await summarizeDailyPassage("Some passage text.", "Book", store, { fetch, sleep: async () => {} });
+    expect(out.summary_he).toHaveLength(1500);
+    expect(out.phrases).toEqual([]);
+  });
+
+  it("keeps only multi-word expressions that are really in the passage", async () => {
+    const passage = "She lay down on the grass. Then she gave it up at once.";
+    const phrases = [
+      { text: "lay down", lemma: "lie down", phrase_type: "phrasal_verb", translation_he: "נשכבה", part_of_speech: "phrasal verb", definition_en: "to rest flat" },
+      { text: "Lay  down", lemma: "lie down", phrase_type: "phrasal_verb", translation_he: "נשכבה", part_of_speech: "", definition_en: "" },
+      { text: "at once", lemma: "at once", phrase_type: "weird", translation_he: "מיד", part_of_speech: "idiom", definition_en: "immediately" },
+      { text: "look after", lemma: "look after", phrase_type: "phrasal_verb", translation_he: "לשמור על", part_of_speech: "", definition_en: "" },
+      { text: "grass", lemma: "grass", phrase_type: "phrase", translation_he: "דשא", part_of_speech: "", definition_en: "" },
+      { text: "gave", translation_he: "" },
+    ];
+    const fetch = async () => reply({ summary_he: "סיכום", phrases });
+    const out = await summarizeDailyPassage(passage, undefined, store, { fetch, sleep: async () => {} });
+    expect(out.phrases.map((p) => [p.text, p.result.translation_he, p.result.phrase_type, p.result.lemma])).toEqual([
+      ["lay down", "נשכבה", "phrasal_verb", "lie down"],
+      ["at once", "מיד", "phrase", "at once"],
+    ]);
   });
 });

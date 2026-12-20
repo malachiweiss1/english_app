@@ -59,9 +59,22 @@ export function shuffle<T>(items: T[], rand: () => number): T[] {
   return out;
 }
 
+/** The separate meanings of a Hebrew answer ("עדר, להקה" -> ["עדר", "להקה"]). */
+function meanings(he: string): string[] {
+  return shortOption(he).split(/\s*(?:[,;/]|\bאו\b)\s*/u).map(norm).filter(Boolean);
+}
+
+/** Two words share a meaning (herd and flock are both "עדר"): one cannot be a wrong option for the other. */
+export function sameMeaning(a: string, b: string): boolean {
+  const left = new Set(meanings(a));
+  return meanings(b).some((m) => left.has(m));
+}
+
 /**
  * Builds `count` options: the correct answer plus distinct wrong answers taken from the
  * learner's other words, topped up with common words. Returns the options and the correct index.
+ * Words with the same meaning are never options against each other: asked "what is עדר?",
+ * herd and flock are both right, so the answer reads "herd / flock".
  */
 export function buildChoices(
   target: ChoiceWord,
@@ -71,20 +84,26 @@ export function buildChoices(
   count = 4,
 ): { options: string[]; correct: number } {
   const pick = (w: { en: string; he: string }) => shortOption(direction === "en_he" ? w.he : w.en);
-  const answer = pick(cardPair(target));
+  const own = cardPair(target);
   const rand = seeded(seed);
-  const seen = new Set([norm(answer)]);
+  const others = pool.filter((w) => w.id !== target.id).map(cardPair);
+  const synonyms = others.filter((w) => sameMeaning(w.he, own.he));
+  const answer = direction === "he_en"
+    ? [...new Set([pick(own), ...synonyms.map(pick)].map((e) => e.trim()))].filter((e, i, all) => all.findIndex((x) => norm(x) === norm(e)) === i).slice(0, 3).join(" / ")
+    : pick(own);
+  const seen = new Set([norm(answer), norm(pick(own))]);
   const wrong: string[] = [];
   const candidates = [
-    ...shuffle(pool.filter((w) => w.id !== target.id), rand).map((w) => pick(cardPair(w))),
-    ...shuffle(FILLERS, rand).map(pick),
+    ...shuffle(others.filter((w) => !sameMeaning(w.he, own.he)), rand),
+    ...shuffle(FILLERS.filter((w) => !sameMeaning(w.he, own.he)), rand),
   ];
   for (const c of candidates) {
     if (wrong.length >= count - 1) break;
-    const key = norm(c);
+    const text = pick(c);
+    const key = norm(text);
     if (!key || seen.has(key)) continue;
     seen.add(key);
-    wrong.push(c);
+    wrong.push(text);
   }
   const options = shuffle([answer, ...wrong], rand);
   return { options, correct: options.indexOf(answer) };

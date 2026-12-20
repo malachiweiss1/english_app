@@ -13,6 +13,8 @@ export interface ChatInput {
   corrections: boolean;
   /** Recently read text (up to the current position) to ground the conversation. */
   passage?: string;
+  /** Words from the learner's daily reading, to bring into the conversation. */
+  words?: string[];
 }
 
 export interface ChatOutput {
@@ -68,6 +70,7 @@ export async function sendChatMessage(
     book
       ? `You are discussing the book "${book.title}"${book.author ? ` by ${book.author}` : ""}. The learner has read about ${progress}% of it. NEVER reveal or hint at plot events beyond what the learner has read. If unsure whether something is a spoiler, do not mention it.`
       : "Talk about books, reading and everyday topics.",
+    input.words?.length ? `The learner is practising these words from today's reading: ${input.words.map((w) => JSON.stringify(w)).join(", ")}. Use some of them naturally in your replies and invite the learner to use them too.` : "",
     input.passage ? `Recently read passage (already read, safe to discuss):\n"""${input.passage.slice(-3000)}"""` : "",
     input.corrections
       ? "In corrections, list up to 5 real mistakes from the learner's LAST message (grammar, word choice, spelling), each with a short explanation. If there are none, return an empty list."

@@ -11,6 +11,7 @@ import { createServer } from "node:http";
 const port = Number(process.env.FAKE_GEMINI_PORT ?? 8787);
 let mode = "ok";
 let calls = 0;
+const prompts = [];
 
 const HEBREW = {
   ephemeral: "חולף", bank: "גדה", river: "נהר", money: "כסף", resilient: "עמיד", ran: "רץ", run: "לרוץ",
@@ -201,7 +202,7 @@ const server = createServer(async (req, res) => {
     mode = JSON.parse(body || "{}").mode ?? "ok";
     return send(200, { mode });
   }
-  if (req.url === "/__stats") return send(200, { calls, mode });
+  if (req.url === "/__stats") return send(200, { calls, mode, prompts });
   if (await catalogRoute(req, res, send)) return;
   if (/\/models(\?|$)/.test(req.url ?? "") && req.method === "GET") {
     return send(200, { models: [
@@ -226,11 +227,19 @@ const server = createServer(async (req, res) => {
   const request = JSON.parse(body);
   const system = request.systemInstruction?.parts?.[0]?.text ?? "";
   const lastUser = [...(request.contents ?? [])].reverse().find((c) => c.role === "user")?.parts?.[0]?.text ?? "";
+  // The latest prompts, for tests that check what was asked.
+  prompts.push({ system: system.slice(0, 400), user: lastUser.slice(0, 4000) });
+  if (prompts.length > 40) prompts.shift();
   let payload;
   if (/numbered list of WORDS/.test(system)) payload = dailyWords(lastUser);
   else if (/PASSAGE they read today/.test(system)) payload = {
     // Echo the start of the passage so tests can check what was summarised.
     summary_he: `סיכום הקריאה של היום. הקטע מתחיל ב: ${(/"""([\s\S]*)"""/.exec(lastUser)?.[1] ?? "").trim().slice(0, 30)}`,
+    // One real expression of the test book, and one that is not in the passage (dropped).
+    phrases: [
+      { text: "walked down", lemma: "walk down", phrase_type: "phrasal_verb", translation_he: "ירדה ברגל", part_of_speech: "phrasal verb", definition_en: "to walk to a lower place" },
+      { text: "gave up", lemma: "give up", phrase_type: "phrasal_verb", translation_he: "ויתר", part_of_speech: "phrasal verb", definition_en: "to stop trying" },
+    ].filter((p) => lastUser.includes(p.text)),
   };
   else if (/contextual dictionary/.test(system)) {
     const firstUser = (request.contents ?? []).find((c) => c.role === "user")?.parts?.[0]?.text ?? "";

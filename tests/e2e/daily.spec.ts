@@ -1,18 +1,19 @@
 import type { Page } from "@playwright/test";
-import { test, expect, aiCalls, db } from "./fixtures";
+import { test, expect, aiCalls, aiPrompts, db } from "./fixtures";
 import { makeTxtBook } from "./books";
 import { uploadFile } from "./helpers";
 
 const dailyWord = (page: Page, text: string, nth = 0) =>
   page.getByTestId("daily-text").locator("span.w", { hasText: new RegExp(`^${text}$`) }).nth(nth);
 
-const MEANING: Record<string, string> = { bank: "גדה", reeds: "תרגום של reeds" };
+/** Today's words and their meanings in the fake AI (a word, and an expression). */
+const MEANING: Record<string, string> = { bank: "גדה", "walked down": "ירדה ברגל" };
 
 test.describe("daily reading", () => {
   test.use({ dailyPrep: true });
 
-  test("passages are prepared ahead (every word + summary), so reading needs no AI call; tomorrow's is ready after today's", async ({ authed: page, user }) => {
-    const sessions = async () => (await db().query("select * from public.daily_sessions where user_id = $1 order by session_date", [user.id])).rows;
+  test("prepared ahead (words, expressions, summary); reading needs no AI; practice everywhere is about the day's words", async ({ authed: page, user }) => {
+    const sessions = async () => (await db().query("select * from public.daily_sessions where user_id = $1 order by session_date, created_at", [user.id])).rows;
     await uploadFile(page, "daily.txt", "text/plain", Buffer.from(makeTxtBook(2)));
 
     // Opening the app makes today's passage and prepares it in the background.
@@ -22,46 +23,72 @@ test.describe("daily reading", () => {
     expect(first.word_count).toBeGreaterThanOrEqual(200);
     expect(first.word_count).toBeLessThan(260);
     expect(first.summary_he).toContain("סיכום הקריאה של היום");
-    const glossed = Object.keys(first.translations).filter((k) => k.startsWith("g:"));
-    expect(glossed).toEqual(expect.arrayContaining(["g:bank", "g:reeds", "g:the"]));
+    expect(Object.keys(first.translations)).toEqual(expect.arrayContaining(["g:bank", "g:reeds", "g:the"]));
+    // Only expressions that really are in the passage are kept.
+    expect(first.phrases.map((p: { text: string }) => p.text)).toEqual(["walked down"]);
 
-    // Reading: any word opens at once, with no request and no AI call.
+    // Reading: a word, or a word of an expression, opens at once — no request, no AI call.
     const before = await aiCalls();
     let requests = 0;
     page.on("request", (r) => { if (/\/api\/(translate|daily)/.test(r.url())) requests++; });
     await page.getByTestId("daily-card").click();
     await expect(page.getByTestId("daily-ready")).toBeVisible();
     const panel = page.getByTestId("translation-panel");
-    for (const w of ["bank", "reeds"]) {
-      await dailyWord(page, w).click();
-      await expect(panel.getByTestId("translation-he")).toHaveText(MEANING[w]);
-      await expect(panel.getByTestId("no-ai-note")).toBeVisible();
-      // A tapped word is saved and becomes one of today's words.
-      await expect(panel.getByRole("button", { name: "Saved" })).toBeVisible();
-      await panel.getByRole("button", { name: "Close", exact: true }).click();
-      await expect(dailyWord(page, w)).toHaveClass(/saved/);
-    }
+    const close = () => panel.getByRole("button", { name: "Close", exact: true }).click();
+
+    await dailyWord(page, "bank").click();
+    await expect(panel.getByTestId("translation-he")).toHaveText("גדה");
+    await expect(panel.getByTestId("no-ai-note")).toBeVisible();
+    await expect(panel.getByRole("button", { name: "Saved" })).toBeVisible();
+    await close();
+
+    // "walked" is part of "walked down": the whole expression is shown, and saved as one.
+    await expect(dailyWord(page, "walked")).toHaveClass(/\bph\b/);
+    await dailyWord(page, "walked").click();
+    await expect(panel).toHaveAttribute("aria-label", "walked down");
+    await expect(panel.getByTestId("translation-he")).toHaveText("ירדה ברגל");
+    await expect(panel.getByRole("button", { name: "Saved" })).toBeVisible();
+    await close();
+    await expect(dailyWord(page, "down")).toHaveClass(/saved/);
     expect(requests).toBe(0);
     expect(await aiCalls()).toBe(before);
-    const vocab = await db().query("select lemma, translation_he from public.vocabulary where user_id = $1 order by lemma", [user.id]);
-    expect(vocab.rows).toEqual([{ lemma: "bank", translation_he: "גדה" }, { lemma: "reed", translation_he: "תרגום של reeds" }]);
 
-    // Finished reading: the book's mark moves to the end of the passage; the words count for today;
-    // tomorrow's passage is made and prepared while practising.
+    // "Word forms": the short prepared meaning has none, so the full entry is fetched once and kept.
+    await dailyWord(page, "bank").click();
+    await panel.getByTestId("show-forms").click();
+    await expect(panel.getByTestId("word-forms")).toContainText("banks");
+    await close();
+    const vocab = await db().query("select lemma, translation_he, jsonb_array_length(word_family) as forms from public.vocabulary where user_id = $1 order by lemma", [user.id]);
+    expect(vocab.rows.map((r) => [r.lemma, r.translation_he])).toEqual([["bank", "גדה"], ["walk down", "ירדה ברגל"]]);
+    expect(vocab.rows[0].forms).toBeGreaterThan(0);
+
+    // Finished reading: the mark moves on, the words count, and every practice station is shown.
     await page.getByTestId("daily-finish-reading").click();
-    await expect(page.getByTestId("daily-practice")).toBeVisible();
+    await expect(page.getByTestId("daily-done")).toBeVisible();
+    await expect(page.getByTestId("practice-stations")).toBeVisible();
+    await expect(page.getByTestId("practice-focus")).toContainText("bank");
     const position = await db().query("select location from public.reading_positions where user_id = $1", [user.id]);
     expect(position.rows[0].location).toMatchObject({ section: first.end_loc.section, block: first.end_loc.block });
     const activity = await db().query("select words_read from public.daily_activity where user_id = $1", [user.id]);
     expect(activity.rows[0].words_read).toBe(first.word_count);
+    // Tomorrow's passage is prepared, and the word exercises are made, in the background.
     await expect(page.getByTestId("tomorrow-ready")).toBeVisible({ timeout: 30_000 });
-    const [, tomorrow] = await sessions();
+    const types = async () => (await db().query("select distinct type from public.exercises where daily_session_id = $1 order by type", [first.id])).rows.map((r) => r.type);
+    await expect.poll(types, { timeout: 30_000 }).toEqual(["fill_blank", "sentence_construction", "translation"]);
+    const exercisePrompts = (await aiPrompts()).filter((p) => p.system.startsWith("You create English exercises"));
+    expect(exercisePrompts).toHaveLength(3);
+    for (const p of exercisePrompts) {
+      expect(p.user).toContain("TODAY'S READING");
+      expect(p.user).toContain("- bank (גדה)");
+      expect(p.user).toContain("- walk down (ירדה ברגל)");
+    }
+    const tomorrow = (await sessions())[1];
     expect(tomorrow.status).toBe("reading");
-    expect(tomorrow.summary_he).toBeTruthy();
     const after = (a: { section: number; block: number }, b: { section: number; block: number }) => a.section > b.section || (a.section === b.section && a.block > b.block);
     expect(after(tomorrow.start_loc, first.end_loc)).toBe(true);
 
-    // Practice: the tapped words' meanings, then each word in its sentence. One wrong answer comes back.
+    // The quick quiz: meanings, then each word in its sentence. One wrong answer comes back.
+    await page.getByTestId("station-quiz").click();
     let wrongOnce = true;
     const practice = page.getByTestId("daily-practice");
     for (let i = 0; i < 5; i++) {
@@ -84,8 +111,33 @@ test.describe("daily reading", () => {
     await expect(page.getByTestId("today-summary")).toContainText("סיכום הקריאה של היום");
     expect((await sessions())[0].practice).toEqual({ correct: 3, total: 4 });
 
+    // The Practice tab: the same words; the prepared exercise opens with no AI call.
+    const calls = await aiCalls();
+    await page.goto("/practice");
+    await expect(page.getByTestId("practice-focus")).toContainText("walk down");
+    await page.getByTestId("station-fill_blank").click();
+    await expect(page.getByText("Today’s words · The River House")).toBeVisible();
+    await expect(page.getByTestId("exercise")).toBeVisible();
+    expect(await aiCalls()).toBe(calls);
+    // Flashcards start with the day's words (both directions).
+    await page.goto("/vocabulary/review");
+    await expect(page.getByTestId("review-mode-today")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByText("4 left")).toBeVisible();
+
+    // Another book: its own daily passage; the first book keeps its own.
+    const second = makeTxtBook(2).replace(/The River House/g, "The Hill House").replace(/THE RIVER HOUSE/g, "THE HILL HOUSE");
+    await uploadFile(page, "second.txt", "text/plain", Buffer.from(second));
+    await page.goto("/daily");
+    await page.getByTestId("daily-book").selectOption({ label: "The Hill House" });
+    await expect(page.getByTestId("daily-ready")).toBeVisible({ timeout: 30_000 });
+    const todays = async () => (await sessions())
+      .filter((s) => s.session_date.getTime() === first.session_date.getTime())
+      .map((s) => [s.book_title, s.status]).sort();
+    expect(await todays()).toEqual([["The Hill House", "reading"], ["The River House", "done"]]);
+    await page.getByTestId("daily-book").selectOption({ label: "The River House" });
+    await expect(page.getByTestId("daily-done")).toBeVisible();
+
     // The next day: yesterday's summary is the reminder, and the new passage is ready at once.
-    // Two steps, so no row lands on a date another row still holds.
     await db().query("update public.daily_sessions set session_date = session_date - 1000 where user_id = $1", [user.id]);
     await db().query("update public.daily_sessions set session_date = session_date + 999 where user_id = $1", [user.id]);
     const nextDay = await aiCalls();
@@ -94,8 +146,7 @@ test.describe("daily reading", () => {
     await page.getByTestId("daily-card").click();
     await expect(page.getByTestId("previous-summary")).toContainText("סיכום הקריאה של היום");
     await expect(page.getByTestId("daily-ready")).toBeVisible();
-    const firstWord = page.getByTestId("daily-text").locator("p span.w").first();
-    await firstWord.click();
+    await page.getByTestId("daily-text").locator("p span.w").first().click();
     await expect(panel.getByTestId("no-ai-note")).toBeVisible();
     expect(await aiCalls()).toBe(nextDay);
   });

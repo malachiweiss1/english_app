@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import type { ExercisePrompt, ExerciseType } from "@/lib/ai/schemas";
 import { apiFetch, queryKeys, useBooks } from "@/lib/data/hooks";
 import { getReadPassage } from "@/lib/books/passage";
+import { useDailyState } from "@/lib/daily/session";
 import { useT } from "@/lib/i18n/context";
 import { textDir } from "@/lib/text/direction";
 import { quoted } from "@/lib/text/quote";
@@ -59,8 +60,12 @@ export function ExerciseRunner({ type }: { type: ExerciseType }) {
     () => (books ?? []).filter((b) => Number(b.reading_positions?.progress ?? 0) > 0 && b.text_status !== "scanned"),
     [books],
   );
+  // Practice follows the daily reading: its words, and its book by default.
+  const daily = useDailyState();
+  const focus = daily.data?.focus ?? null;
+  const dailyBook = startedBooks.find((b) => b.id === (focus?.book_id ?? daily.data?.book_id));
   const [bookId, setBookId] = React.useState<string>("");
-  const effectiveBookId = bookId || startedBooks[0]?.id || "";
+  const effectiveBookId = bookId || dailyBook?.id || startedBooks[0]?.id || "";
   const needsBook = NEEDS_BOOK.includes(type);
 
   const [exercise, setExercise] = React.useState<ClientExercise | null>(null);
@@ -88,6 +93,7 @@ export function ExerciseRunner({ type }: { type: ExerciseType }) {
         type,
         bookId: useBookId,
         excludeIds: served.current.slice(-50),
+        dailySessionId: focus?.id ?? null,
         ...extra,
       });
       return exercise;
@@ -127,15 +133,15 @@ export function ExerciseRunner({ type }: { type: ExerciseType }) {
   // Load the first exercise once the book list is known (comprehension needs a book).
   const started = React.useRef(false);
   React.useEffect(() => {
-    if (started.current || books === undefined) return;
+    if (started.current || books === undefined || daily.isLoading) return;
     started.current = true;
     next.mutate();
-  }, [books, next]);
+  }, [books, daily.isLoading, next]);
 
   const header = (
     <PageHeader
       title={t(`practice.types.${type}`)}
-      subtitle={t(`practice.descriptions.${type}`)}
+      subtitle={focus && type !== "reading_comprehension" ? t("practice.focusTitle", { book: focus.book_title ?? "" }) : t(`practice.descriptions.${type}`)}
       back={
         <Button asChild variant="ghost" size="icon-sm" aria-label={t("common.back")}>
           <Link href="/practice"><ArrowLeft className="rtl:rotate-180" /></Link>

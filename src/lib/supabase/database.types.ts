@@ -155,14 +155,14 @@ isOneToOne: false
                   ]
                 },"daily_sessions": {
                   Row: {
-                    "book_id": string | null,"book_title": string | null,"created_at": string,"end_loc": NonNullable<Json>,"id": string,"marks": NonNullable<Json>,"practice": Json | null,"session_date": string,"start_loc": NonNullable<Json>,"status": string,"summary_he": string | null,"translations": NonNullable<Json>,"updated_at": string,"user_id": string,"word_count": number
+                    "book_id": string | null,"book_title": string | null,"created_at": string,"end_loc": NonNullable<Json>,"id": string,"marks": NonNullable<Json>,"phrases": Json | null,"practice": Json | null,"session_date": string,"start_loc": NonNullable<Json>,"status": string,"summary_he": string | null,"translations": NonNullable<Json>,"updated_at": string,"user_id": string,"word_count": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "book_id"?: string | null,"book_title"?: string | null,"created_at"?: string,"end_loc": NonNullable<Json>,"id"?: string,"marks"?: NonNullable<Json>,"practice"?: Json | null,"session_date": string,"start_loc": NonNullable<Json>,"status"?: string,"summary_he"?: string | null,"translations"?: NonNullable<Json>,"updated_at"?: string,"user_id"?: string,"word_count"?: number
+                    "book_id"?: string | null,"book_title"?: string | null,"created_at"?: string,"end_loc": NonNullable<Json>,"id"?: string,"marks"?: NonNullable<Json>,"phrases"?: Json | null,"practice"?: Json | null,"session_date": string,"start_loc": NonNullable<Json>,"status"?: string,"summary_he"?: string | null,"translations"?: NonNullable<Json>,"updated_at"?: string,"user_id"?: string,"word_count"?: number
                   }
                   Update: {
-                    "book_id"?: string | null,"book_title"?: string | null,"created_at"?: string,"end_loc"?: NonNullable<Json>,"id"?: string,"marks"?: NonNullable<Json>,"practice"?: Json | null,"session_date"?: string,"start_loc"?: NonNullable<Json>,"status"?: string,"summary_he"?: string | null,"translations"?: NonNullable<Json>,"updated_at"?: string,"user_id"?: string,"word_count"?: number
+                    "book_id"?: string | null,"book_title"?: string | null,"created_at"?: string,"end_loc"?: NonNullable<Json>,"id"?: string,"marks"?: NonNullable<Json>,"phrases"?: Json | null,"practice"?: Json | null,"session_date"?: string,"start_loc"?: NonNullable<Json>,"status"?: string,"summary_he"?: string | null,"translations"?: NonNullable<Json>,"updated_at"?: string,"user_id"?: string,"word_count"?: number
                   }
                   Relationships: [
                     {
@@ -195,17 +195,23 @@ isOneToOne: false
                   ]
                 },"exercises": {
                   Row: {
-                    "batch_id": string | null,"created_at": string,"difficulty": number,"id": string,"last_served_at": string | null,"model": string | null,"prompt": NonNullable<Json>,"solution": NonNullable<Json>,"source_book_id": string | null,"source_progress": number | null,"target_skills": (string)[],"times_served": number,"type": string,"user_id": string,"vocabulary_ids": (string)[]
+                    "batch_id": string | null,"created_at": string,"daily_session_id": string | null,"difficulty": number,"id": string,"last_served_at": string | null,"model": string | null,"prompt": NonNullable<Json>,"solution": NonNullable<Json>,"source_book_id": string | null,"source_progress": number | null,"target_skills": (string)[],"times_served": number,"type": string,"user_id": string,"vocabulary_ids": (string)[]
                   }
                   ComputedFields: never
                   Insert: {
-                    "batch_id"?: string | null,"created_at"?: string,"difficulty": number,"id"?: string,"last_served_at"?: string | null,"model"?: string | null,"prompt": NonNullable<Json>,"solution"?: NonNullable<Json>,"source_book_id"?: string | null,"source_progress"?: number | null,"target_skills"?: (string)[],"times_served"?: number,"type": string,"user_id": string,"vocabulary_ids"?: (string)[]
+                    "batch_id"?: string | null,"created_at"?: string,"daily_session_id"?: string | null,"difficulty": number,"id"?: string,"last_served_at"?: string | null,"model"?: string | null,"prompt": NonNullable<Json>,"solution"?: NonNullable<Json>,"source_book_id"?: string | null,"source_progress"?: number | null,"target_skills"?: (string)[],"times_served"?: number,"type": string,"user_id": string,"vocabulary_ids"?: (string)[]
                   }
                   Update: {
-                    "batch_id"?: string | null,"created_at"?: string,"difficulty"?: number,"id"?: string,"last_served_at"?: string | null,"model"?: string | null,"prompt"?: NonNullable<Json>,"solution"?: NonNullable<Json>,"source_book_id"?: string | null,"source_progress"?: number | null,"target_skills"?: (string)[],"times_served"?: number,"type"?: string,"user_id"?: string,"vocabulary_ids"?: (string)[]
+                    "batch_id"?: string | null,"created_at"?: string,"daily_session_id"?: string | null,"difficulty"?: number,"id"?: string,"last_served_at"?: string | null,"model"?: string | null,"prompt"?: NonNullable<Json>,"solution"?: NonNullable<Json>,"source_book_id"?: string | null,"source_progress"?: number | null,"target_skills"?: (string)[],"times_served"?: number,"type"?: string,"user_id"?: string,"vocabulary_ids"?: (string)[]
                   }
                   Relationships: [
                     {
+      foreignKeyName: "exercises_daily_session_id_fkey"
+      columns: ["daily_session_id"]
+isOneToOne: false
+      referencedRelation: "daily_sessions"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "exercises_source_book_id_fkey"
       columns: ["source_book_id"]
 isOneToOne: false
@@ -357,17 +363,23 @@ isOneToOne: false
                   ]
                 },"user_settings": {
                   Row: {
-                    "ai_daily_limit": number,"chat_corrections": boolean,"new_cards_per_day": number,"reader_font_family": string,"reader_font_size": number,"reader_line_height": number,"reader_theme": string,"theme": string,"timezone": string,"ui_language": string,"updated_at": string,"user_id": string,"weekly_new_words_goal": number,"weekly_reading_minutes_goal": number,"weekly_xp_goal": number
+                    "ai_daily_limit": number,"chat_corrections": boolean,"daily_book_id": string | null,"new_cards_per_day": number,"reader_font_family": string,"reader_font_size": number,"reader_line_height": number,"reader_theme": string,"theme": string,"timezone": string,"ui_language": string,"updated_at": string,"user_id": string,"weekly_new_words_goal": number,"weekly_reading_minutes_goal": number,"weekly_xp_goal": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "ai_daily_limit"?: number,"chat_corrections"?: boolean,"new_cards_per_day"?: number,"reader_font_family"?: string,"reader_font_size"?: number,"reader_line_height"?: number,"reader_theme"?: string,"theme"?: string,"timezone"?: string,"ui_language"?: string,"updated_at"?: string,"user_id": string,"weekly_new_words_goal"?: number,"weekly_reading_minutes_goal"?: number,"weekly_xp_goal"?: number
+                    "ai_daily_limit"?: number,"chat_corrections"?: boolean,"daily_book_id"?: string | null,"new_cards_per_day"?: number,"reader_font_family"?: string,"reader_font_size"?: number,"reader_line_height"?: number,"reader_theme"?: string,"theme"?: string,"timezone"?: string,"ui_language"?: string,"updated_at"?: string,"user_id": string,"weekly_new_words_goal"?: number,"weekly_reading_minutes_goal"?: number,"weekly_xp_goal"?: number
                   }
                   Update: {
-                    "ai_daily_limit"?: number,"chat_corrections"?: boolean,"new_cards_per_day"?: number,"reader_font_family"?: string,"reader_font_size"?: number,"reader_line_height"?: number,"reader_theme"?: string,"theme"?: string,"timezone"?: string,"ui_language"?: string,"updated_at"?: string,"user_id"?: string,"weekly_new_words_goal"?: number,"weekly_reading_minutes_goal"?: number,"weekly_xp_goal"?: number
+                    "ai_daily_limit"?: number,"chat_corrections"?: boolean,"daily_book_id"?: string | null,"new_cards_per_day"?: number,"reader_font_family"?: string,"reader_font_size"?: number,"reader_line_height"?: number,"reader_theme"?: string,"theme"?: string,"timezone"?: string,"ui_language"?: string,"updated_at"?: string,"user_id"?: string,"weekly_new_words_goal"?: number,"weekly_reading_minutes_goal"?: number,"weekly_xp_goal"?: number
                   }
                   Relationships: [
-                    
+                    {
+      foreignKeyName: "user_settings_daily_book_id_fkey"
+      columns: ["daily_book_id"]
+isOneToOne: false
+      referencedRelation: "books"
+      referencedColumns: ["id"]
+    }
                   ]
                 },"vocabulary": {
                   Row: {

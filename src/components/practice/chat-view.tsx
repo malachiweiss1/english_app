@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Plus, Send } from "lucide-react";
 import { apiFetch, queryKeys, useBooks, useSettings } from "@/lib/data/hooks";
+import { dailyWordsOf, useDailyState } from "@/lib/daily/session";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { getReadPassage } from "@/lib/books/passage";
 import { useT } from "@/lib/i18n/context";
@@ -25,6 +26,9 @@ export function ChatView() {
   const queryClient = useQueryClient();
   const { data: settings } = useSettings();
   const { data: books } = useBooks();
+  // The conversation brings in the words of the daily reading.
+  const { data: daily } = useDailyState();
+  const focusWords = dailyWordsOf(daily?.focus).map((w) => w.lemma).slice(0, 20);
   const started = (books ?? []).filter((b) => Number(b.reading_positions?.progress ?? 0) > 0);
 
   const [bookId, setBookId] = React.useState<string>("");
@@ -92,6 +96,7 @@ export function ChatView() {
         message: text,
         corrections: showCorrections,
         passage,
+        words: focusWords.length ? focusWords : undefined,
       });
     },
     onMutate: (text) => {

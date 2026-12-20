@@ -50,6 +50,8 @@ export interface TranslateInput {
   before?: string;
   /** "Translate again": skip the cache, use the strong model, and replace the cached answer. */
   retry?: boolean;
+  /** The full entry (word forms, example) for this sentence, not a meaning reused from elsewhere. */
+  full?: boolean;
 }
 
 export interface TranslateOutput {
@@ -98,7 +100,7 @@ export async function translateInContext(
 
   // A single word translated before (in any sentence) is reused instead of asking the AI again.
   // The reader can still ask for a translation in this context ("retry").
-  if (!input.retry && countWords(selection) === 1) {
+  if (!input.retry && !input.full && countWords(selection) === 1) {
     const known = await findKnownMeaning(supabase, selection);
     if (known) return known;
   }
