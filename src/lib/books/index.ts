@@ -3,7 +3,22 @@
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import type { BookAnalysis, BookDocument, BookFormat } from "./types";
 
-export const MAX_BOOK_BYTES = 50 * 1024 * 1024;
+/** The largest book accepted. Files over the storage's 50 MB limit per file are kept in parts. */
+export const MAX_BOOK_BYTES = 250 * 1024 * 1024;
+/** Storage takes at most 50 MB per file (free plan): a larger book is stored as parts of this size. */
+export const SINGLE_FILE_BYTES = 50 * 1024 * 1024;
+export const PART_BYTES = 45 * 1024 * 1024;
+
+/** How many stored parts a book file of this size has (1: a single file at storage_path). */
+export function partCount(size: number | null | undefined): number {
+  return size && size > SINGLE_FILE_BYTES ? Math.ceil(size / PART_BYTES) : 1;
+}
+
+/** Storage paths of a book's file: the file itself, or its parts ("book.pdf.part0", …). */
+export function filePaths(storagePath: string, size: number | null | undefined): string[] {
+  const n = partCount(size);
+  return n === 1 ? [storagePath] : Array.from({ length: n }, (_, i) => `${storagePath}.part${i}`);
+}
 
 const MIME: Record<BookFormat, string> = {
   pdf: "application/pdf",
@@ -48,7 +63,7 @@ export async function openBookDocument(format: BookFormat, buffer: ArrayBuffer, 
 const CACHE_NAME = "ej-books-v1";
 const cacheKey = (bookId: string) => `/__books/${bookId}`;
 
-export async function getBookFile(bookId: string, storagePath: string): Promise<ArrayBuffer> {
+export async function getBookFile(bookId: string, storagePath: string, size?: number | null): Promise<ArrayBuffer> {
   if ("caches" in window) {
     try {
       const cache = await caches.open(CACHE_NAME);
@@ -58,9 +73,16 @@ export async function getBookFile(bookId: string, storagePath: string): Promise<
       // Cache Storage may be unavailable (private mode); fall through to download.
     }
   }
-  const { data, error } = await getSupabaseBrowserClient().storage.from("books").download(storagePath);
-  if (error || !data) throw error ?? new Error("Download failed");
-  const buffer = await data.arrayBuffer();
+  // A large book is stored in parts: they are downloaded and joined back into one file.
+  const storage = getSupabaseBrowserClient().storage.from("books");
+  const parts = await Promise.all(
+    filePaths(storagePath, size).map(async (path) => {
+      const { data, error } = await storage.download(path);
+      if (error || !data) throw error ?? new Error("Download failed");
+      return data;
+    }),
+  );
+  const buffer = await new Blob(parts).arrayBuffer();
   if ("caches" in window) {
     try {
       const cache = await caches.open(CACHE_NAME);
@@ -108,10 +130,17 @@ export async function uploadBook(
   const supabase = getSupabaseBrowserClient();
   const id = crypto.randomUUID();
   const storagePath = `${userId}/${id}/book.${format}`;
-  const { error: uploadError } = await supabase.storage
-    .from("books")
-    .upload(storagePath, file, { contentType: MIME[format], upsert: false, cacheControl: "31536000" });
-  if (uploadError) throw uploadError;
+  const paths = filePaths(storagePath, file.size);
+  for (let i = 0; i < paths.length; i++) {
+    const body = paths.length === 1 ? file : file.slice(i * PART_BYTES, (i + 1) * PART_BYTES, "application/octet-stream");
+    const { error: uploadError } = await supabase.storage
+      .from("books")
+      .upload(paths[i], body, { contentType: paths.length === 1 ? MIME[format] : "application/octet-stream", upsert: false, cacheControl: "31536000" });
+    if (uploadError) {
+      if (i > 0) await supabase.storage.from("books").remove(paths.slice(0, i));
+      throw uploadError;
+    }
+  }
 
   let coverPath: string | null = null;
   if (analysis.cover) {
@@ -140,16 +169,16 @@ export async function uploadBook(
   });
   if (insertError) {
     // Do not leave orphaned files behind.
-    await supabase.storage.from("books").remove([storagePath, ...(coverPath ? [coverPath] : [])]);
+    await supabase.storage.from("books").remove([...paths, ...(coverPath ? [coverPath] : [])]);
     throw insertError;
   }
   return { id, title: analysis.title, textStatus: analysis.textStatus };
 }
 
-export async function deleteBook(book: { id: string; storage_path: string; cover_path: string | null }) {
+export async function deleteBook(book: { id: string; storage_path: string; cover_path: string | null; file_size?: number | null }) {
   const supabase = getSupabaseBrowserClient();
   const { error } = await supabase.from("books").delete().eq("id", book.id);
   if (error) throw error;
-  await supabase.storage.from("books").remove([book.storage_path, ...(book.cover_path ? [book.cover_path] : [])]);
+  await supabase.storage.from("books").remove([...filePaths(book.storage_path, book.file_size), ...(book.cover_path ? [book.cover_path] : [])]);
   await evictBookFile(book.id);
 }

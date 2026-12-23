@@ -127,7 +127,7 @@ export async function openBookForDaily(bookId: string): Promise<OpenedBook> {
   const supabase = getSupabaseBrowserClient();
   const { data: book, error } = await supabase.from("books").select("*, reading_positions(*)").eq("id", bookId).single();
   if (error) throw error;
-  const buffer = await getBookFile(book.id, book.storage_path);
+  const buffer = await getBookFile(book.id, book.storage_path, book.file_size);
   const doc = await openBookDocument(book.format as "pdf" | "epub" | "txt", buffer, book.section_weights as number[] | null);
   const row = book.reading_positions as { location: unknown; progress: number; mode: string; updated_at: string } | null;
   const location: ReaderLocation | null = parseLocation(row?.location);

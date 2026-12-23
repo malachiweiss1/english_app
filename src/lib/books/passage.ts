@@ -23,14 +23,14 @@ export async function getReadPassage(bookId: string, maxChars = 6000): Promise<R
   const supabase = getSupabaseBrowserClient();
   const { data: book, error } = await supabase
     .from("books")
-    .select("id, title, format, storage_path, section_weights, reading_positions(location, progress)")
+    .select("id, title, format, storage_path, file_size, section_weights, reading_positions(location, progress)")
     .eq("id", bookId)
     .single();
   if (error || !book) return null;
   const location = parseLocation(book.reading_positions?.location);
   if (!location) return null;
 
-  const buffer = await getBookFile(book.id, book.storage_path);
+  const buffer = await getBookFile(book.id, book.storage_path, book.file_size);
   const doc = await openBookDocument(book.format as BookFormat, buffer, book.section_weights as number[] | null);
   try {
     const { text, chapterLabel } = await collectReadText(doc, location, maxChars);

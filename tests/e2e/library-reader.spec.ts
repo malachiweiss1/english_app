@@ -1,3 +1,5 @@
+import fs from "node:fs/promises";
+import path from "node:path";
 import { test, expect, aiCalls, db, login } from "./fixtures";
 import { makePdf, makeTxtBook, paragraphsToPages, RIVER_PARAGRAPHS } from "./books";
 import { longPress, openBook, scrollToSection, setMark, uploadFile, word } from "./helpers";
@@ -338,5 +340,30 @@ test.describe("library, reader & contextual translation", () => {
     await page.getByRole("menuitem", { name: "Delete book" }).click();
     await expect(page.getByRole("link", { name: "Read: Renamed Book" })).toHaveCount(0);
     await expect.poll(async () => (await db().query("select count(*)::int as n from public.books where user_id = $1", [user.id])).rows[0].n).toBe(3);
+  });
+
+  test("a book over 50 MB is stored in parts and opens as one file; deleting removes every part", async ({ authed: page, user }) => {
+    test.setTimeout(120_000);
+    // A short book padded with blank lines to 55 MB.
+    const text = makeTxtBook(1);
+    const big = Buffer.concat([Buffer.from(text), Buffer.alloc(55 * 1024 * 1024 - text.length, 0x0a)]);
+    const file = path.join(test.info().outputDir, "big.txt");
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, big);
+    await page.goto("/library");
+    await page.getByTestId("upload-input").setInputFiles(file);
+    await expect(page.getByText(/added to your library\./).first()).toBeVisible({ timeout: 60_000 });
+    const objects = async () => (await db().query("select name from storage.objects where bucket_id = 'books' and name like $1 and name like '%book.txt%' order by name", [`${user.id}/%`])).rows.map((r) => r.name.split("/").pop());
+    expect(await objects()).toEqual(["book.txt.part0", "book.txt.part1"]);
+
+    await openBook(page, "The River House");
+    await expect(word(page, "river")).toBeVisible();
+
+    await page.goto("/library");
+    await page.getByRole("button", { name: "Edit" }).first().click();
+    page.once("dialog", (d) => d.accept());
+    await page.getByRole("menuitem", { name: "Delete book" }).click();
+    await expect(page.getByRole("link", { name: "Read: The River House" })).toHaveCount(0);
+    await expect.poll(objects).toEqual([]);
   });
 });

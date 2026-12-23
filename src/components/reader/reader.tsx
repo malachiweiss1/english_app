@@ -319,7 +319,7 @@ export function Reader({ bookId }: { bookId: string }) {
     let opened: BookDocument | null = null;
     (async () => {
       try {
-        const buffer = await getBookFile(book.id, book.storage_path);
+        const buffer = await getBookFile(book.id, book.storage_path, book.file_size);
         opened = await openBookDocument(book.format as "pdf" | "epub" | "txt", buffer, book.section_weights as number[] | null);
         if (cancelled) {
           opened.destroy();
