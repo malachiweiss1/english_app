@@ -242,6 +242,20 @@ test.describe("daily reading", () => {
     await page.getByTestId("daily-text").locator("p span.w").first().click();
     await expect(panel.getByTestId("no-ai-note")).toBeVisible();
     expect(await aiCalls()).toBe(nextDay);
+
+    await panel.getByRole("button", { name: "Close", exact: true }).click();
+
+    // Arrows: left goes back to yesterday's reading (done, with its practice), right returns.
+    await expect(page.getByTestId("reading-next")).toBeDisabled();
+    await page.getByTestId("reading-prev").click();
+    await expect(page.getByTestId("daily-done")).toBeVisible();
+    await expect(page.getByTestId("reading-label")).toContainText("An earlier reading");
+    await expect(page.getByTestId("daily-another")).toHaveCount(0);
+    await expect(page.getByTestId("practice-focus")).toContainText("bank");
+    await expect(page.getByTestId("reading-prev")).toBeDisabled();
+    await page.getByTestId("reading-next").click();
+    await expect(page.getByTestId("daily-ready")).toBeVisible();
+    await expect(page.getByTestId("reading-next")).toBeDisabled();
   });
 
   test("reading on (scrolling) closes the open translation; a tap opens it again", async ({ authed: page }) => {

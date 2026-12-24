@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { BookOpen, CalendarCheck, CheckCircle2, CircleCheck, PartyPopper, Plus, Sparkles, Undo2 } from "lucide-react";
+import { BookOpen, CalendarCheck, CheckCircle2, CircleCheck, ChevronLeft, ChevronRight, PartyPopper, Plus, Sparkles, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { progressFor } from "@/lib/books/types";
 import { endMark, markKey } from "@/lib/daily/chunk";
@@ -89,39 +89,97 @@ function ReadingPercent({ session }: { session: DailySession }) {
 function TodaysReadings({ latest, previous, today, target, startQuiz }: {
   latest: DailySession; previous: DailySession | null; today: string; target: number; startQuiz: boolean;
 }) {
-  const { t } = useT();
+  const { t, locale } = useT();
+  // Every reading of this book so far (up to today's latest), oldest first: for the arrows.
   const list = useQuery({
-    queryKey: ["daily-today", today, latest.book_id, latest.id],
-    enabled: (latest.seq ?? 1) > 1,
+    queryKey: ["daily-today", latest.book_id, latest.id],
     queryFn: async () => {
       const { data, error } = await getSupabaseBrowserClient()
-        .from("daily_sessions").select("*").eq("session_date", today).eq("book_id", latest.book_id!).order("seq");
+        .from("daily_sessions").select("id, session_date, seq, status")
+        .eq("book_id", latest.book_id!).lte("session_date", today)
+        .order("session_date").order("seq");
       if (error) throw error;
-      return (data ?? []) as unknown as DailySession[];
+      return (data ?? []) as { id: string; session_date: string; seq: number; status: string }[];
     },
   });
+  const all = list.data ?? [];
   const [picked, setPicked] = useState<string | null>(null);
-  const readings = list.data && list.data.length > 1 ? list.data : null;
-  // The latest reading comes fresh from the daily state; earlier ones from today's list.
-  const other = picked && picked !== latest.id ? readings?.find((s) => s.id === picked) : undefined;
-  const shown = other ?? latest;
-  const index = readings?.findIndex((s) => s.id === shown.id) ?? -1;
-  const before = index > 0 ? readings![index - 1] : previous;
+  const shownId = picked && all.some((r) => r.id === picked) ? picked : latest.id;
+  const index = all.findIndex((r) => r.id === shownId);
+  const prevId = index > 0 ? all[index - 1].id : null;
+  const nextId = index >= 0 && index < all.length - 1 ? all[index + 1].id : null;
+  // A reading other than the latest (and the one before it, its reminder) is read in full.
+  const other = useQuery({
+    queryKey: ["daily-session", shownId],
+    enabled: shownId !== latest.id,
+    queryFn: () => fetchSession(shownId),
+  });
+  const before = useQuery({
+    queryKey: ["daily-session", prevId],
+    enabled: shownId !== latest.id && !!prevId,
+    queryFn: () => fetchSession(prevId!),
+  });
+  const todays = all.filter((r) => r.session_date === today);
+  const shown = shownId === latest.id ? latest : other.data;
+  const meta = all[index];
+  const label = meta
+    ? `${new Date(`${meta.session_date}T12:00:00`).toLocaleDateString(locale === "he" ? "he-IL" : "en-GB", { weekday: "short", day: "numeric", month: "numeric" })}${meta.seq > 1 || todays.length > 1 && meta.session_date === today ? ` · ${t("daily.readingN", { n: meta.seq })}` : ""}`
+    : "";
   return (
     <>
-      {readings && (
+      {all.length > 1 && (
+        // Left: the reading before; right: the next one (as asked, whatever the text direction).
+        <div className="flex items-center gap-2" dir="ltr" data-testid="reading-nav">
+          <Button size="icon" variant="outline" disabled={!prevId} onClick={() => setPicked(prevId)} aria-label={t("daily.prevReading")} data-testid="reading-prev">
+            <ChevronLeft />
+          </Button>
+          <p className="flex-1 text-center text-sm font-medium" dir="auto" data-testid="reading-label">
+            {label}
+            {shownId !== latest.id && <span className="block text-xs font-normal text-muted-foreground">{t("daily.olderReading")}</span>}
+          </p>
+          <Button size="icon" variant="outline" disabled={!nextId} onClick={() => setPicked(nextId)} aria-label={t("daily.nextReading")} data-testid="reading-next">
+            <ChevronRight />
+          </Button>
+        </div>
+      )}
+      {todays.length > 1 && (
         <div className="flex gap-2 overflow-x-auto" role="group" data-testid="today-readings">
-          {readings.map((s) => (
-            <Button key={s.id} size="sm" variant={s.id === shown.id ? "default" : "outline"} aria-pressed={s.id === shown.id} onClick={() => setPicked(s.id)}>
-              {t("daily.readingN", { n: s.seq ?? 1 })}
-              <ReadingPercent session={s.id === latest.id ? latest : s} />
+          {todays.map((r) => (
+            <Button key={r.id} size="sm" variant={r.id === shownId ? "default" : "outline"} aria-pressed={r.id === shownId} onClick={() => setPicked(r.id)}>
+              {t("daily.readingN", { n: r.seq ?? 1 })}
+              <TodayReadingPercent id={r.id} latest={latest} />
             </Button>
           ))}
         </div>
       )}
-      <SessionView key={shown.id} session={shown} previous={shown.id === latest.id ? previous : before} today={today} target={target} startQuiz={startQuiz && shown.id === latest.id} />
+      {!shown ? (
+        other.isError ? <ErrorState message={t("common.error")} onRetry={() => other.refetch()} retryLabel={t("common.retry")} /> : <Skeleton className="h-96" />
+      ) : (
+        <SessionView
+          key={shown.id}
+          session={shown}
+          previous={shown.id === latest.id ? previous : before.data ?? null}
+          today={today}
+          target={target}
+          startQuiz={startQuiz && shown.id === latest.id}
+          isLatest={shown.id === latest.id}
+        />
+      )}
     </>
   );
+}
+
+async function fetchSession(id: string): Promise<DailySession> {
+  const { data, error } = await getSupabaseBrowserClient().from("daily_sessions").select("*").eq("id", id).single();
+  if (error) throw error;
+  return data as unknown as DailySession;
+}
+
+/** A reading of today on its tab: the latest from the daily state, the others read by id. */
+function TodayReadingPercent({ id, latest }: { id: string; latest: DailySession }) {
+  const other = useQuery({ queryKey: ["daily-session", id], enabled: id !== latest.id, queryFn: () => fetchSession(id) });
+  const session = id === latest.id ? latest : other.data;
+  return session ? <ReadingPercent session={session} /> : null;
 }
 
 /** The daily book: each book has its own daily passages and practice. */
@@ -261,8 +319,10 @@ function useUpcoming(today: string, bookId: string | null) {
   });
 }
 
-function SessionView({ session, previous, today, target, startQuiz = false }: {
+function SessionView({ session, previous, today, target, startQuiz = false, isLatest = true }: {
   session: DailySession; previous: DailySession | null; today: string; target: number; startQuiz?: boolean;
+  /** An earlier reading (from the arrows): no "another reading", no tomorrow's status. */
+  isLatest?: boolean;
 }) {
   const { t } = useT();
   const queryClient = useQueryClient();
@@ -480,6 +540,7 @@ function SessionView({ session, previous, today, target, startQuiz = false }: {
       queryClient.invalidateQueries({ queryKey: ["practice-sessions"] });
       queryClient.invalidateQueries({ queryKey: ["daily-today"] });
       queryClient.invalidateQueries({ queryKey: ["daily-quiz-session", session.id] });
+      queryClient.invalidateQueries({ queryKey: ["daily-session", session.id] });
     }
     queryClient.invalidateQueries({ queryKey: queryKeys.dashboard });
     await queryClient.invalidateQueries({ queryKey: dailyKey });
@@ -520,11 +581,15 @@ function SessionView({ session, previous, today, target, startQuiz = false }: {
             {t("daily.doneStats", { words: session.word_count.toLocaleString(), n: words.length })}
             {practice?.total ? ` · ${t("daily.practiceScore", { correct: practice.correct, total: practice.total })}` : ""}
           </p>
-          <div className="flex justify-center">{tomorrowStatus}</div>
-          <Button className="mt-2 w-full" size="lg" onClick={startAnother} disabled={busy} data-testid="daily-another">
-            {busy ? <Spinner /> : <Plus />} {t("daily.another")}
-          </Button>
-          <p className="text-xs text-muted-foreground">{t("daily.anotherHint")}</p>
+          {isLatest && (
+            <>
+              <div className="flex justify-center">{tomorrowStatus}</div>
+              <Button className="mt-2 w-full" size="lg" onClick={startAnother} disabled={busy} data-testid="daily-another">
+                {busy ? <Spinner /> : <Plus />} {t("daily.another")}
+              </Button>
+              <p className="text-xs text-muted-foreground">{t("daily.anotherHint")}</p>
+            </>
+          )}
         </Card>
         {words.length > 0 && (
           <section className="space-y-2">
