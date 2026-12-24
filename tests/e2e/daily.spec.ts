@@ -244,6 +244,24 @@ test.describe("daily reading", () => {
     expect(await aiCalls()).toBe(nextDay);
   });
 
+  test("reading on (scrolling) closes the open translation; a tap opens it again", async ({ authed: page }) => {
+    await page.setViewportSize({ width: 390, height: 700 });
+    await uploadFile(page, "scroll.txt", "text/plain", Buffer.from(makeTxtBook(2)));
+    await page.goto("/daily");
+    await expect(page.getByTestId("daily-ready")).toBeVisible({ timeout: 30_000 });
+    const panel = page.getByTestId("translation-panel");
+    await dailyWord(page, "bank").click();
+    await expect(panel.getByTestId("translation-he")).toHaveText("גדה");
+    // A small movement keeps it open; reading on closes it.
+    await page.evaluate(() => window.scrollBy(0, 40));
+    await page.waitForTimeout(300);
+    await expect(panel).toBeVisible();
+    await page.evaluate(() => window.scrollBy(0, 300));
+    await expect(panel).toHaveCount(0);
+    await dailyWord(page, "bank").click();
+    await expect(panel.getByTestId("translation-he")).toHaveText("גדה");
+  });
+
   test("another daily reading the same day uses the next passage; the book's mark follows the daily reading", async ({ authed: page, user }) => {
     const sessions = async () => (await db().query("select * from public.daily_sessions where user_id = $1 order by session_date, seq", [user.id])).rows;
     await uploadFile(page, "more.txt", "text/plain", Buffer.from(makeTxtBook(4)));

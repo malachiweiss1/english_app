@@ -34,6 +34,8 @@ import { EmptyState, ErrorState, Progress, Skeleton, Spinner } from "@/component
 import { DailyPractice } from "./daily-practice";
 
 const STEPS = ["reading", "practice"] as const;
+/** How far the text is scrolled on before an open translation closes by itself. */
+const SCROLL_CLOSES_PX = 120;
 
 export function DailyReading() {
   const { t } = useT();
@@ -274,6 +276,17 @@ function SessionView({ session, previous, today, target, startQuiz = false }: {
    * for exactly this text; noGloss: the word's prepared meaning belongs to an expression that is not here.
    */
   const [request, setRequest] = useState<(TranslationRequest & { key: string; para: number; start: number; preset?: DailyTranslation; noGloss?: boolean }) | null>(null);
+  // Reading on (scrolling the text) closes the translation; a tap on the word opens it again.
+  const requestOpen = !!request;
+  useEffect(() => {
+    if (!requestOpen) return;
+    const startY = window.scrollY;
+    const onScroll = () => {
+      if (Math.abs(window.scrollY - startY) > SCROLL_CLOSES_PX) setRequest(null);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [requestOpen, request?.key]);
   const [busy, setBusy] = useState(false);
   const [practising, setPractising] = useState(startQuiz);
   const status = session.status;
