@@ -34,8 +34,8 @@ import { EmptyState, ErrorState, Progress, Skeleton, Spinner } from "@/component
 import { DailyPractice } from "./daily-practice";
 
 const STEPS = ["reading", "practice"] as const;
-/** How far the text is scrolled on before an open translation closes by itself. */
-const SCROLL_CLOSES_PX = 120;
+/** How far the text is scrolled on before an open translation closes by itself (any real scroll; not a jitter). */
+const SCROLL_CLOSES_PX = 8;
 
 export function DailyReading() {
   const { t } = useT();

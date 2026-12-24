@@ -252,11 +252,10 @@ test.describe("daily reading", () => {
     const panel = page.getByTestId("translation-panel");
     await dailyWord(page, "bank").click();
     await expect(panel.getByTestId("translation-he")).toHaveText("גדה");
-    // A small movement keeps it open; reading on closes it.
-    await page.evaluate(() => window.scrollBy(0, 40));
+    // Even a tiny scroll closes it.
     await page.waitForTimeout(300);
     await expect(panel).toBeVisible();
-    await page.evaluate(() => window.scrollBy(0, 300));
+    await page.evaluate(() => window.scrollBy(0, 15));
     await expect(panel).toHaveCount(0);
     await dailyWord(page, "bank").click();
     await expect(panel.getByTestId("translation-he")).toHaveText("גדה");
