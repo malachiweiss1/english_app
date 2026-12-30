@@ -16,7 +16,7 @@ import {
   type DailyPracticeResult, type DailySession, type DailyTranslation, type PassageParagraph,
 } from "@/lib/daily/session";
 import { queryKeys, requireUserId, useBooks, useVocabularyIndex } from "@/lib/data/hooks";
-import { buildVocabularyMatcher, findExpression } from "@/lib/text/lemma";
+import { buildVocabularyMatcher, findExpression, markedRangeForTap, tokenInMarkedRange } from "@/lib/text/lemma";
 import { prepareDailyPractice, setPracticeBook, setPracticeReading } from "@/lib/daily/practice-prep";
 import { useT } from "@/lib/i18n/context";
 import { getDeviceId, writeLocalPosition } from "@/lib/reader/position";
@@ -335,7 +335,7 @@ function SessionView({ session, previous, today, target, startQuiz = false, isLa
    * para/start: where the tap is (to widen it to an expression). preset: a meaning already known
    * for exactly this text; noGloss: the word's prepared meaning belongs to an expression that is not here.
    */
-  const [request, setRequest] = useState<(TranslationRequest & { key: string; para: number; start: number; preset?: DailyTranslation; noGloss?: boolean }) | null>(null);
+  const [request, setRequest] = useState<(TranslationRequest & { key: string; para: number; start: number; end: number; preset?: DailyTranslation; noGloss?: boolean }) | null>(null);
   // Reading on (scrolling the text) closes the translation; a tap on the word opens it again.
   const requestOpen = !!request;
   useEffect(() => {
@@ -385,6 +385,22 @@ function SessionView({ session, previous, today, target, startQuiz = false, isLa
     const start = Number(inPhrase ? span.dataset.ps : span.dataset.s);
     const end = Number(inPhrase ? span.dataset.pe : span.dataset.e);
     if (!p) return;
+    // A tap on a word of an expression already translated today ("hang" of "hang out")
+    // reopens — and marks — the whole expression, not only the tapped word.
+    if (!inPhrase) {
+      const tappedStart = Number(span.dataset.s);
+      const tappedEnd = Number(span.dataset.e);
+      for (const [savedKey, entry] of Object.entries(translations)) {
+        if (!entry.surface || countWords(entry.surface) <= 1 || countWords(entry.lemma) <= 1) continue;
+        const [sec, blk, from] = savedKey.split(":").map(Number);
+        if (sec !== p.section || blk !== p.block) continue;
+        const to = from + entry.surface.length;
+        if (tappedStart >= from && tappedEnd <= to && p.content.text.slice(from, to) === entry.surface) {
+          openAt(Number(span.dataset.p), from, to);
+          return;
+        }
+      }
+    }
     const key = markKey({ section: p.section, block: p.block, start });
     // "dry" whose prepared meaning is "dry goods": the whole expression when it is here,
     // otherwise the word is translated afresh (that meaning is not this word's).
@@ -407,6 +423,7 @@ function SessionView({ session, previous, today, target, startQuiz = false, isLa
       key: markKey({ section: p.section, block: p.block, start }),
       para,
       start,
+      end,
       preset,
       noGloss,
       surface: text.slice(start, end),
@@ -648,9 +665,12 @@ function SessionView({ session, previous, today, target, startQuiz = false, isLa
               paragraph={p}
               phrases={phraseList}
               matcher={matcher}
-              classFor={(start) => {
+              classFor={(start, tokenStart, tokenEnd) => {
                 const key = markKey({ section: p.section, block: p.block, start });
-                return cn(translations[key] && "saved", request?.key === key && "active");
+                // The whole selection is marked as pressed: every word of an expression
+                // the tap resolved to, not only the word (or start) that was tapped.
+                const active = request?.para === i && tokenInMarkedRange(tokenStart, tokenEnd, request);
+                return cn(translations[key] && "saved", active && "active");
               }}
             />
           ))}
@@ -674,8 +694,8 @@ function SessionView({ session, previous, today, target, startQuiz = false, isLa
           onExpression={(result) => {
             // A word the AI found to be part of an expression: the whole expression is taken.
             const p = passage.data?.paragraphs[request.para];
-            const found = p ? findExpression(p.content.text, request.start, result.lemma) : null;
-            if (!found || translations[markKey({ section: p!.section, block: p!.block, start: found.start })]) return false;
+            const found = p ? markedRangeForTap(p.content.text, { start: request.start, end: request.end }, result.lemma) : null;
+            if (!found || (found.start === request.start && found.end === request.end) || translations[markKey({ section: p!.section, block: p!.block, start: found.start })]) return false;
             openAt(request.para, found.start, found.end, result);
             return true;
           }}
@@ -718,8 +738,8 @@ function DailyParagraph({ paragraph, index, phrases, classFor, matcher }: {
   phrases: string[];
   /** Saved vocabulary: every occurrence of a saved word is coloured, not only the one tapped. */
   matcher: ReturnType<typeof buildVocabularyMatcher> | null;
-  /** Classes for a word (or a whole expression) starting at this offset. */
-  classFor: (start: number) => string | undefined;
+  /** Classes for a word: its key starts at the first offset; the token's own offsets are the rest. */
+  classFor: (start: number, tokenStart: number, tokenEnd: number) => string | undefined;
 }) {
   const text = paragraph.content.text;
   const tokens = useMemo(() => tokenize(text), [text]);
@@ -732,7 +752,7 @@ function DailyParagraph({ paragraph, index, phrases, classFor, matcher }: {
     return (
       <span
         key={token.start}
-        className={cn("w", range && "ph", saved.has(token.index) && "saved", classFor(range ? range.start : token.start))}
+        className={cn("w", range && "ph", saved.has(token.index) && "saved", classFor(range ? range.start : token.start, token.start, token.end))}
         data-p={index}
         data-s={token.start}
         data-e={token.end}

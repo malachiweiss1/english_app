@@ -127,6 +127,30 @@ describe("expressions from one tapped word", () => {
     expect(expressionSurface("bank", walked, "bank")).toBe("bank");
   });
 
+  it("marks the whole expression for a tap on any of its words, and only the word otherwise", async () => {
+    const { markedRangeForTap, tokenInMarkedRange } = await import("@/lib/text/lemma");
+    const text = "They like to hang out at the river house.";
+    const hang = { start: text.indexOf("hang"), end: text.indexOf("hang") + "hang".length };
+    const out = { start: text.indexOf("out"), end: text.indexOf("out") + "out".length };
+    const whole = { start: hang.start, end: out.end };
+    // Tap on the first word and tap on the last word both mark the whole expression.
+    expect(markedRangeForTap(text, hang, "hang out")).toEqual(whole);
+    expect(markedRangeForTap(text, out, "hang out")).toEqual(whole);
+    // A three-word expression: a tap on its middle word marks all three words.
+    const three = "We are looking forward to it.";
+    const forward = { start: three.indexOf("forward"), end: three.indexOf("forward") + "forward".length };
+    expect(markedRangeForTap(three, forward, "look forward to")).toEqual({ start: three.indexOf("looking"), end: three.indexOf("to") + 2 });
+    // No expression (single-word lemma, no lemma, or the expression is not there): the tapped word only.
+    expect(markedRangeForTap(text, hang, "hang")).toEqual(hang);
+    expect(markedRangeForTap(text, hang, null)).toEqual(hang);
+    expect(markedRangeForTap(text, hang, "give up")).toEqual(hang);
+    // Every word token inside the marked range is marked; words outside it are not.
+    const { tokenize } = await import("@/lib/text/tokenize");
+    const marked = tokenize(text).filter((t) => t.kind === "word" && tokenInMarkedRange(t.start, t.end, whole)).map((t) => t.text);
+    expect(marked).toEqual(["hang", "out"]);
+    expect(tokenInMarkedRange(hang.start, hang.end, null)).toBe(false);
+  });
+
   it("an expression saved from one of its words colours only the whole expression", async () => {
     const { buildVocabularyMatcher } = await import("@/lib/text/lemma");
     const { tokenize } = await import("@/lib/text/tokenize");

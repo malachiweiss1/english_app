@@ -2,6 +2,7 @@
 
 import { memo, useMemo } from "react";
 import type { Block } from "@/lib/books/types";
+import { tokenInMarkedRange } from "@/lib/text/lemma";
 import { tokenize } from "@/lib/text/tokenize";
 import { cn } from "@/lib/utils";
 
@@ -43,12 +44,14 @@ const InteractiveBlock = memo(function InteractiveBlock({ block, index, matcher,
     if (token.kind !== "word") return token.text;
     const vocabId = saved.get(token.index);
     const inPassage = ranges.some(([from, to]) => token.start >= from && token.end <= to);
-    const inActive = activeStart !== undefined && activeEnd !== undefined && token.start >= activeStart && token.end <= activeEnd;
-    const isSingleActive = inActive && activeEnd! - activeStart! === token.end - token.start;
+    // Every word of the selection is marked as pressed, not only a single tapped word:
+    // a tap that resolved to an expression ("hang out") marks the whole expression.
+    const inActive = tokenInMarkedRange(token.start, token.end, activeStart !== undefined && activeEnd !== undefined ? { start: activeStart, end: activeEnd } : null);
+    const isRangeActive = inActive && activeEnd! - activeStart! > token.end - token.start;
     return (
       <span
         key={token.start}
-        className={cn("w", (vocabId || inPassage) && "saved", inPassage && "passage", isSingleActive && "active", inActive && !isSingleActive && "range", anchorStart === token.start && "active", markedStart === token.start && "marked")}
+        className={cn("w", (vocabId || inPassage) && "saved", inPassage && "passage", inActive && "active", isRangeActive && "range", anchorStart === token.start && "active", markedStart === token.start && "marked")}
         data-b={index}
         data-s={token.start}
         data-e={token.end}

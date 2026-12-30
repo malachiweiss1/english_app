@@ -16,7 +16,7 @@ import { useT } from "@/lib/i18n/context";
 import { ActiveTimeCounter } from "@/lib/reader/active-time";
 import { parseLocation, pickLatestPosition, readLocalPosition, type ReaderLocation, type StoredPosition } from "@/lib/reader/position";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
-import { buildVocabularyMatcher, findExpression } from "@/lib/text/lemma";
+import { buildVocabularyMatcher, markedRangeForTap } from "@/lib/text/lemma";
 import { countWords } from "@/lib/text/tokenize";
 import { addPassage, listPassages, passageAt, passageKeysBySection, removePassage, type Passage } from "@/lib/reader/translated-passages";
 import { extractSentence } from "@/lib/text/sentence";
@@ -577,6 +577,22 @@ export function Reader({ bookId }: { bookId: string }) {
         return;
       }
     }
+    // A tap on a word of an already saved expression ("hang" of "hang out") reopens and
+    // marks the whole expression, like a tap inside a translated passage does.
+    const savedEntry = span.dataset.v ? vocabIndex?.find((v) => v.id === span.dataset.v) : undefined;
+    const blockText = loaded[sec]?.blocks[b]?.text;
+    if (savedEntry && blockText && countWords(savedEntry.lemma) > 1) {
+      const found = markedRangeForTap(blockText, { start: s, end: e }, savedEntry.lemma);
+      if (found.start !== s || found.end !== e) {
+        const req = buildRequest(sec, b, found.start, found.end);
+        if (req) {
+          const range = { section: sec, block: b, ...found };
+          setActive(range);
+          setRequest({ ...req, vocabId: span.dataset.v, range });
+          return;
+        }
+      }
+    }
     const req = buildRequest(sec, b, s, e);
     if (req) {
       setActive({ section: sec, block: b, start: s, end: e });
@@ -916,8 +932,8 @@ export function Reader({ bookId }: { bookId: string }) {
             const r = request.range;
             const block = r ? loaded[r.section]?.blocks[r.block] : undefined;
             if (!r || !block) return false;
-            const found = findExpression(block.text, r.start, result.lemma);
-            if (!found || (found.start === r.start && found.end === r.end)) return false;
+            const found = markedRangeForTap(block.text, { start: r.start, end: r.end }, result.lemma);
+            if (found.start === r.start && found.end === r.end) return false;
             const req = buildRequest(r.section, r.block, found.start, found.end);
             if (!req) return false;
             const range = { section: r.section, block: r.block, ...found };

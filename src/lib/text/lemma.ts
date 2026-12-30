@@ -176,6 +176,26 @@ export function findExpression(text: string, tappedStart: number, expression: st
   return null;
 }
 
+export interface MarkedRange {
+  start: number;
+  end: number;
+}
+
+/**
+ * The range to mark as the current selection for a tap: when the tap resolves to a
+ * multi-word expression, the expression's whole range — whichever of its words was
+ * tapped; otherwise the tapped range itself, unchanged.
+ */
+export function markedRangeForTap(text: string, tapped: MarkedRange, expression: string | null | undefined): MarkedRange {
+  if (!expression) return { start: tapped.start, end: tapped.end };
+  return findExpression(text, tapped.start, expression) ?? { start: tapped.start, end: tapped.end };
+}
+
+/** Whether a word token (by character offsets) lies fully inside a marked range. */
+export function tokenInMarkedRange(tokenStart: number, tokenEnd: number, range: MarkedRange | null | undefined): boolean {
+  return range != null && tokenStart >= range.start && tokenEnd <= range.end;
+}
+
 /**
  * The text to keep for a saved word: when a single tapped word is part of an expression
  * ("dry" of "dry goods"), the whole expression as written in the sentence; else the word.
