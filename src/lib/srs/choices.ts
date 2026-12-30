@@ -61,9 +61,13 @@ export function shuffle<T>(items: T[], rand: () => number): T[] {
   return out;
 }
 
-/** The separate meanings of a Hebrew answer ("עדר, להקה" -> ["עדר", "להקה"]). */
+/** The separate meanings of a Hebrew answer ("עדר, להקה" / "עדר או להקה" -> ["עדר", "להקה"]). */
 function meanings(he: string): string[] {
-  return shortOption(he).split(/\s*(?:[,;/]|\bאו\b)\s*/u).map(norm).filter(Boolean);
+  // NB: \b is ASCII-only in JS, so a Hebrew separator needs explicit spaces around it.
+  return shortOption(he)
+    .split(/\s*(?:[,;/])\s*|\s+או\s+/u)
+    .map((part) => norm(part.replace(/^או\s+/, "")))
+    .filter(Boolean);
 }
 
 /** Two words share a meaning (herd and flock are both "עדר"): one cannot be a wrong option for the other. */

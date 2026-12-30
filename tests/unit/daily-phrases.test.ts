@@ -27,6 +27,22 @@ describe("options with the same meaning", () => {
     expect(sameMeaning("עדר", "גדה")).toBe(false);
   });
 
+  it("recognises a shared meaning separated by או (JS \\b does not bound Hebrew letters)", () => {
+    expect(sameMeaning("עדר או להקה", "להקה")).toBe(true);
+    expect(sameMeaning("עדר או להקה", "עדר")).toBe(true);
+    expect(sameMeaning("עדר, או להקה", "להקה")).toBe(true);
+    expect(sameMeaning("עדר או להקה", "גדה")).toBe(false);
+  });
+
+  it("a meaning written with או never appears as a wrong option against one of its own meanings", () => {
+    const herdOr = { id: "3", lemma: "herd", translation_he: "עדר או להקה" };
+    const { options, correct } = buildChoices(herdOr, "en_he", [herdOr, flock, ...others], "s");
+    expect(options[correct]).toBe("עדר או להקה");
+    expect(options.filter((o) => o === "להקה")).toEqual([]);
+    const reverse = buildChoices(flock, "he_en", [flock, herdOr, ...others], "s");
+    expect(reverse.options[reverse.correct]).toBe("flock / herd");
+  });
+
   it("asked for the English of עדר, herd and flock are one answer, never right against wrong", () => {
     for (let i = 0; i < 20; i++) {
       const { options, correct } = buildChoices(herd, "he_en", [herd, flock, ...others], `seed${i}`);
