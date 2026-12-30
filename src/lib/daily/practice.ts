@@ -36,9 +36,15 @@ export function buildDailyQuestions(words: DailyWord[], seed: string): DailyQues
   const asChoice = (w: DailyWord): ChoiceWord => ({ id: w.key, lemma: w.lemma, translation_he: w.translation_he, word: w.surface });
   const pool = words.map(asChoice);
 
-  const meaning: DailyQuestion[] = words.map((w) => {
+  // The same word tapped at two places in the passage is one vocabulary word: its meaning
+  // is asked once (its cloze still comes once per sentence it was tapped in).
+  const seenMeaning = new Set<string>();
+  const meaning: DailyQuestion[] = words.flatMap((w) => {
+    const identity = w.vocabulary_id ?? `${w.lemma.trim().toLowerCase()}|${w.translation_he.trim().toLowerCase()}`;
+    if (seenMeaning.has(identity)) return [];
+    seenMeaning.add(identity);
     const { options, correct } = buildChoices(asChoice(w), "en_he", pool, `${seed}:${w.key}`);
-    return { kind: "meaning", word: w, options, correct };
+    return [{ kind: "meaning" as const, word: w, options, correct }];
   });
 
   const cloze: DailyQuestion[] = words.flatMap((w) => {

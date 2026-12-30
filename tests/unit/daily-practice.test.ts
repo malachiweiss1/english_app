@@ -21,6 +21,17 @@ describe("daily practice", () => {
     expect(buildDailyQuestions(words, "2026-12-18")).toEqual(q);
   });
 
+  it("asks the meaning once when the same word was tapped at two places", () => {
+    const tappedTwice: DailyWord[] = [
+      { key: "0:0:0", surface: "hang", sentence: "They hang out here.", lemma: "hang", translation_he: "לתלות", vocabulary_id: "v1" },
+      { key: "0:1:5", surface: "hang", sentence: "Pictures hang on the wall.", lemma: "hang", translation_he: "לתלות", vocabulary_id: "v1" },
+    ];
+    const q = buildDailyQuestions(tappedTwice, "seed");
+    expect(q.filter((x) => x.kind === "meaning")).toHaveLength(1);
+    // Each tapped sentence still gets its own cloze question.
+    expect(q.filter((x) => x.kind === "cloze")).toHaveLength(2);
+  });
+
   it("blanks the whole word only", () => {
     expect(blankOut("The banker went to the bank.", "bank")).toEqual({ before: "The banker went to the ", after: "." });
     expect(blankOut("Nothing here.", "bank")).toBeNull();
