@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { BookOpenCheck, Brush, CheckCheck, CircleCheck, Languages, Layers, ListChecks, MessagesSquare, PencilLine, SpellCheck2, TextCursorInput } from "lucide-react";
+import { BookOpenCheck, Brush, CheckCheck, CircleCheck, Languages, Layers, ListChecks, MessagesSquare, Mic, PencilLine, SpellCheck2, TextCursorInput } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { TranslationPanel } from "@/components/reader/translation-panel";
 import { dailyWordsOf, type DailySession } from "@/lib/daily/session";
@@ -28,6 +28,7 @@ export const PRACTICE_ITEMS = [
   { key: "free_writing", href: "/practice/free_writing", icon: PencilLine, color: "text-chart-1 bg-chart-1/12" },
   { key: "choose_correct", href: "/practice/choose", icon: CheckCheck, color: "text-chart-4 bg-chart-4/12" },
   { key: "chat", href: "/practice/chat", icon: MessagesSquare, color: "text-chart-2 bg-chart-2/12" },
+  { key: "voice", href: "/practice/conversation", icon: Mic, color: "text-chart-5 bg-chart-5/12" },
   { key: "flashcards", href: "/vocabulary/review", icon: Layers, color: "text-chart-3 bg-chart-3/15" },
 ] as const;
 

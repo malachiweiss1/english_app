@@ -105,6 +105,20 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"conversation_sessions": {
+                  Row: {
+                    "corrections": Json | null,"created_at": string,"duration_seconds": number,"id": string,"mode": string,"scenario": string,"session_date": string,"transcript": NonNullable<Json>,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "corrections"?: Json | null,"created_at"?: string,"duration_seconds"?: number,"id"?: string,"mode"?: string,"scenario": string,"session_date"?: string,"transcript"?: NonNullable<Json>,"user_id"?: string
+                  }
+                  Update: {
+                    "corrections"?: Json | null,"created_at"?: string,"duration_seconds"?: number,"id"?: string,"mode"?: string,"scenario"?: string,"session_date"?: string,"transcript"?: NonNullable<Json>,"user_id"?: string
+                  }
+                  Relationships: [
+
+                  ]
                 },"conversations": {
                   Row: {
                     "book_id": string | null,"corrections_enabled": boolean,"created_at": string,"id": string,"title": string,"updated_at": string,"user_id": string

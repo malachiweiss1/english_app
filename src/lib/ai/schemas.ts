@@ -183,6 +183,26 @@ export const chatReplySchema = z.object({
 export type ChatReply = z.infer<typeof chatReplySchema>;
 
 // ---------------------------------------------------------------------------
+// End-of-session summary for a spoken (or typed-fallback) conversation
+// ---------------------------------------------------------------------------
+
+export const conversationSummarySchema = z.object({
+  summary_he: z.string().min(1).max(1000).describe("Two or three encouraging sentences in Hebrew: how the conversation went and what to focus on next"),
+  mistakes: z.array(z.object({
+    original: z.string().max(300).describe("The learner's exact words that contain the mistake, copied from the transcript"),
+    corrected: z.string().max(300).describe("The same words, corrected"),
+    explanation: z.string().max(300).describe("Short explanation in Hebrew"),
+    category: z.enum(MISTAKE_CATEGORIES),
+  })).max(8).describe("The most useful mistakes from the WHOLE conversation, most important first"),
+  vocabulary: z.array(z.object({
+    word: z.string().max(80).describe("A useful English word or expression from the conversation"),
+    meaning_he: z.string().max(200).describe("Its Hebrew meaning"),
+    example: z.string().max(300).describe("A short example sentence using it"),
+  })).max(8).describe("Useful words the learner used well or met in the conversation"),
+});
+export type ConversationSummary = z.infer<typeof conversationSummarySchema>;
+
+// ---------------------------------------------------------------------------
 // Client-facing exercise payloads (no solutions)
 // ---------------------------------------------------------------------------
 
