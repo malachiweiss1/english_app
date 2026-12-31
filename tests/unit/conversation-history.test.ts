@@ -5,6 +5,7 @@ import {
   computeConversationStats,
   type ConversationSessionRecord,
 } from "@/lib/live/history";
+import { gmailSmtpConfig, selectReportTransport } from "@/lib/ai/report-email";
 
 const NOW = new Date("2026-12-31T12:00:00Z");
 
@@ -201,5 +202,50 @@ describe("buildConversationReportEmail", () => {
     // Aggregates fall back to this session only, and say so.
     expect(text).toContain("ההיסטוריה המלאה לא הייתה זמינה בשרת");
     expect(text).toContain("סך הכול שיחות: 1");
+  });
+});
+
+describe("selectReportTransport", () => {
+  const gmail = { GMAIL_USER: "owner@example.com", GMAIL_APP_PASSWORD: "abcdefghijklmnop" };
+
+  it("prefers Gmail when both Gmail vars are set, even with Resend also set", () => {
+    expect(selectReportTransport({ ...gmail, RESEND_API_KEY: "re_test" })).toBe("gmail");
+  });
+
+  it("falls back to Resend when only the Resend key is set", () => {
+    expect(selectReportTransport({ RESEND_API_KEY: "re_test" })).toBe("resend");
+  });
+
+  it("returns null when nothing is set", () => {
+    expect(selectReportTransport({})).toBeNull();
+    expect(selectReportTransport({ GMAIL_USER: "  ", GMAIL_APP_PASSWORD: "", RESEND_API_KEY: " " })).toBeNull();
+  });
+
+  it("ignores Gmail when only one of the two Gmail vars is set", () => {
+    expect(selectReportTransport({ GMAIL_USER: "owner@example.com" })).toBeNull();
+    expect(selectReportTransport({ GMAIL_APP_PASSWORD: "abcdefghijklmnop" })).toBeNull();
+    // …and Resend still applies underneath the half-configured Gmail vars.
+    expect(selectReportTransport({ GMAIL_USER: "owner@example.com", RESEND_API_KEY: "re_test" })).toBe("resend");
+  });
+});
+
+describe("gmailSmtpConfig", () => {
+  it("targets Gmail SMTP over implicit TLS and strips spaces from the app password", () => {
+    const config = gmailSmtpConfig({
+      GMAIL_USER: "owner@example.com",
+      GMAIL_APP_PASSWORD: "abcd efgh ijkl mnop",
+    });
+    expect(config).toMatchObject({
+      host: "smtp.gmail.com",
+      port: 465,
+      secure: true,
+      auth: { user: "owner@example.com", pass: "abcdefghijklmnop" },
+    });
+  });
+
+  it("is null when either Gmail var is missing", () => {
+    expect(gmailSmtpConfig({ GMAIL_USER: "owner@example.com" })).toBeNull();
+    expect(gmailSmtpConfig({ GMAIL_APP_PASSWORD: "abcdefghijklmnop" })).toBeNull();
+    expect(gmailSmtpConfig({})).toBeNull();
   });
 });
