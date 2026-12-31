@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, CircleCheck, Keyboard, Mic, MicOff, PhoneOff, Send } from "lucide-react";
+import { ArrowLeft, CircleCheck, Copy, Download, Keyboard, Mic, MicOff, PhoneOff, Send } from "lucide-react";
 import { toast } from "sonner";
 import { apiFetch } from "@/lib/data/hooks";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -11,6 +11,7 @@ import { useT } from "@/lib/i18n/context";
 import { textDir } from "@/lib/text/direction";
 import { cn } from "@/lib/utils";
 import { LIVE_SCENARIOS, type LiveScenario } from "@/lib/live/scenarios";
+import { buildClaudeExport, computeConversationStats, type ConversationSessionRecord } from "@/lib/live/history";
 import { LiveConversation, LiveError, type LiveTokenInfo } from "@/lib/live/client";
 import type { TranscriptTurn } from "@/lib/live/transcript";
 import type { ConversationSummary } from "@/lib/ai/schemas";
@@ -29,14 +30,6 @@ type Phase = "setup" | "connecting" | "live" | "typed" | "ending" | "summary" | 
 interface EndResponse {
   summary: ConversationSummary | null;
   saved: boolean;
-}
-
-interface RecentSession {
-  id: string;
-  session_date: string;
-  scenario: string;
-  mode: string;
-  duration_seconds: number;
 }
 
 interface TypedMessage {
@@ -72,23 +65,55 @@ export function ConversationView() {
 
   const recent = useQuery({
     queryKey: ["conversation-sessions"],
-    queryFn: async (): Promise<RecentSession[]> => {
+    queryFn: async (): Promise<ConversationSessionRecord[]> => {
       // The table exists only after its migration is applied; until then this just
-      // shows nothing instead of failing the page.
+      // shows nothing instead of failing the page. Full rows (transcript +
+      // corrections) so the monitoring stats and the Claude export below can be
+      // built entirely client-side, under the owner's own session.
       try {
         const supabase = getSupabaseBrowserClient();
         const { data, error } = await supabase
           .from("conversation_sessions")
-          .select("id, session_date, scenario, mode, duration_seconds")
+          .select("id, session_date, scenario, mode, duration_seconds, transcript, corrections, created_at")
           .order("created_at", { ascending: false })
-          .limit(7);
+          .limit(100);
         if (error) return [];
-        return (data ?? []) as RecentSession[];
+        return (data ?? []) as unknown as ConversationSessionRecord[];
       } catch {
         return [];
       }
     },
   });
+
+  const monitorStats = React.useMemo(
+    () => (recent.data && recent.data.length > 0 ? computeConversationStats(recent.data, new Date()) : null),
+    [recent.data],
+  );
+
+  const exportForClaude = React.useCallback(() => {
+    if (!recent.data || recent.data.length === 0) return;
+    const markdown = buildClaudeExport(recent.data, new Date());
+    const blob = new Blob([markdown], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `english-conversations-for-claude-${new Date().toISOString().slice(0, 10)}.md`;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
+  }, [recent.data]);
+
+  const copyForClaude = React.useCallback(async () => {
+    if (!recent.data || recent.data.length === 0) return;
+    try {
+      await navigator.clipboard.writeText(buildClaudeExport(recent.data, new Date()));
+      toast.success(t("voice.copiedForClaude"));
+    } catch {
+      // Clipboard unavailable (permissions/insecure context): fall back to the file.
+      exportForClaude();
+    }
+  }, [exportForClaude, recent.data, t]);
 
   React.useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -286,7 +311,7 @@ export function ConversationView() {
             <div className="space-y-2">
               <p className="font-semibold">{t("voice.recentTitle")}</p>
               <ul className="space-y-1.5">
-                {recent.data.map((s) => (
+                {recent.data.slice(0, 10).map((s) => (
                   <li key={s.id} className="flex items-center gap-2 rounded-lg border bg-card/50 px-3 py-2 text-sm">
                     <span className="text-muted-foreground tabular-nums">{dateOf(s.session_date)}</span>
                     <span className="flex-1 font-medium">{t(`voice.scenarios.${s.scenario}`)}</span>
@@ -296,6 +321,35 @@ export function ConversationView() {
                 ))}
               </ul>
             </div>
+          )}
+          {monitorStats && (
+            <Card className="space-y-3 p-4" data-testid="voice-monitor">
+              <p className="font-semibold">{t("voice.monitorTitle")}</p>
+              <p className="text-sm text-muted-foreground">{t("voice.monitorHint")}</p>
+              <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {[
+                  { label: t("voice.statSessions"), value: String(monitorStats.totalSessions) },
+                  { label: t("voice.statMinutes"), value: String(Math.round(monitorStats.totalSeconds / 60)) },
+                  { label: t("voice.statLast7"), value: String(monitorStats.sessionsLast7Days) },
+                  { label: t("voice.statStreak"), value: String(monitorStats.currentStreakDays) },
+                  { label: t("voice.statAvgMistakes"), value: String(monitorStats.avgMistakesPerSession) },
+                  { label: t("voice.statVocabulary"), value: String(monitorStats.totalVocabulary) },
+                ].map((stat) => (
+                  <div key={stat.label} className="rounded-lg border bg-card/50 px-3 py-2">
+                    <dt className="text-xs text-muted-foreground">{stat.label}</dt>
+                    <dd className="text-lg font-semibold tabular-nums">{stat.value}</dd>
+                  </div>
+                ))}
+              </dl>
+              <div className="flex flex-wrap gap-2">
+                <Button onClick={exportForClaude} data-testid="voice-export-Muse">
+                  <Download /> {t("voice.exportForClaude")}
+                </Button>
+                <Button variant="outline" onClick={() => void copyForClaude()} data-testid="voice-copy-Muse">
+                  <Copy /> {t("voice.copyForClaude")}
+                </Button>
+              </div>
+            </Card>
           )}
         </div>
       )}

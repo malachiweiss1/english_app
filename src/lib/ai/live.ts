@@ -6,6 +6,8 @@ import { AiError } from "./errors";
 import { generateStructured, getAiStatus, type UsageStore } from "./generate";
 import { keepQuotedCorrections } from "./chat";
 import { conversationSummarySchema, type ConversationSummary } from "./schemas";
+import { sendConversationReportEmail } from "./report-email";
+import type { ConversationSessionRecord } from "@/lib/live/history";
 import type { TranscriptTurn } from "@/lib/live/transcript";
 import type { LiveScenario } from "@/lib/live/scenarios";
 
@@ -254,6 +256,7 @@ export async function finishConversationSession(
   input: FinishedSession,
 ): Promise<FinishResult> {
   const summary = await summarizeConversation(store, input);
+  const durationSeconds = Math.max(0, Math.min(7200, Math.round(input.durationSeconds)));
 
   let saved = false;
   try {
@@ -261,7 +264,7 @@ export async function finishConversationSession(
       user_id: userId,
       scenario: input.scenario,
       mode: input.mode,
-      duration_seconds: Math.max(0, Math.min(7200, Math.round(input.durationSeconds))),
+      duration_seconds: durationSeconds,
       transcript: input.transcript as unknown as NonNullable<Json>,
       corrections: (summary ?? EMPTY_SUMMARY) as unknown as Json,
     });
@@ -285,6 +288,37 @@ export async function finishConversationSession(
     } catch (error) {
       console.error("Could not record conversation mistakes", error);
     }
+  }
+
+  // Best-effort report email for Muse monitoring (to the owner's own inbox).
+  // A silent no-op until RESEND_API_KEY is set in the server env; any failure
+  // is logged and never changes the result returned to the client.
+  try {
+    const record: ConversationSessionRecord = {
+      id: "",
+      session_date: new Date().toISOString().slice(0, 10),
+      scenario: input.scenario,
+      mode: input.mode,
+      duration_seconds: durationSeconds,
+      transcript: input.transcript,
+      corrections: summary,
+    };
+    let history: ConversationSessionRecord[] | null = null;
+    if (saved) {
+      try {
+        const { data, error } = await supabase
+          .from("conversation_sessions")
+          .select("id, session_date, scenario, mode, duration_seconds, transcript, corrections, created_at")
+          .order("created_at", { ascending: false })
+          .limit(100);
+        if (!error && data && data.length > 0) history = data as unknown as ConversationSessionRecord[];
+      } catch {
+        history = null;
+      }
+    }
+    await sendConversationReportEmail(record, history);
+  } catch (error) {
+    console.error("Conversation report email failed", error);
   }
   return { summary, saved };
 }
