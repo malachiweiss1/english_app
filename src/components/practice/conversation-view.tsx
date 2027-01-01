@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 import { LIVE_SCENARIOS, type LiveScenario } from "@/lib/live/scenarios";
 import { buildClaudeExport, computeConversationStats, type ConversationSessionRecord } from "@/lib/live/history";
 import { LiveConversation, LiveError, type LiveTokenInfo } from "@/lib/live/client";
+import { isNearBottom } from "@/lib/live/scroll";
 import type { TranscriptTurn } from "@/lib/live/transcript";
 import type { ConversationSummary } from "@/lib/ai/schemas";
 import { PageHeader } from "@/components/app/nav";
@@ -41,6 +42,27 @@ interface TypedMessage {
 
 const mmss = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 
+/**
+ * Keeps a log container pinned to its bottom as content arrives — but only
+ * while the user is already at/near the bottom. Scrolling is done on the
+ * container itself (never scrollIntoView), so the page and the controls
+ * around the log never move, and re-renders that don't change `dep`
+ * (e.g. the session clock) can't shift the scroll position.
+ */
+function useStickToBottom(dep: unknown) {
+  const ref = React.useRef<HTMLDivElement>(null);
+  const pinnedRef = React.useRef(true);
+  React.useEffect(() => {
+    const el = ref.current;
+    if (el && pinnedRef.current) el.scrollTop = el.scrollHeight;
+  }, [dep]);
+  const onScroll = React.useCallback(() => {
+    const el = ref.current;
+    if (el) pinnedRef.current = isNearBottom(el);
+  }, []);
+  return { ref, onScroll };
+}
+
 export function ConversationView() {
   const { t, locale } = useT();
   const queryClient = useQueryClient();
@@ -55,13 +77,13 @@ export function ConversationView() {
   const liveRef = React.useRef<LiveConversation | null>(null);
   const startedAtRef = React.useRef<number>(0);
   const endingRef = React.useRef(false);
-  const bottomRef = React.useRef<HTMLDivElement>(null);
 
   // Typed fallback state.
   const [typedMessages, setTypedMessages] = React.useState<TypedMessage[]>([]);
   const [typedConversationId, setTypedConversationId] = React.useState<string | null>(null);
   const [draft, setDraft] = React.useState("");
   const [sending, setSending] = React.useState(false);
+  const { ref: typedLogRef, onScroll: typedLogOnScroll } = useStickToBottom(typedMessages);
 
   const recent = useQuery({
     queryKey: ["conversation-sessions"],
@@ -114,10 +136,6 @@ export function ConversationView() {
       exportForClaude();
     }
   }, [exportForClaude, recent.data, t]);
-
-  React.useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [turns.length, typedMessages.length]);
 
   React.useEffect(() => () => {
     liveRef.current?.stop();
@@ -268,8 +286,19 @@ export function ConversationView() {
 
   const dateOf = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(locale === "he" ? "he-IL" : "en-GB", { day: "numeric", month: "numeric" });
 
+  // While a conversation is running the screen gets a fixed height (like the
+  // text chat) so the transcript scrolls inside its own box and the header
+  // and mute/end controls stay put; setup/summary keep natural page flow.
+  const fixedHeight = phase === "connecting" || phase === "live" || phase === "ending" || phase === "typed";
   return (
-    <div className="mx-auto flex min-h-[calc(100dvh-9rem)] max-w-2xl flex-col md:min-h-[calc(100dvh-4rem)]">
+    <div
+      className={cn(
+        "mx-auto flex max-w-2xl flex-col",
+        fixedHeight
+          ? "h-[calc(100dvh-9rem)] md:h-[calc(100dvh-4rem)]"
+          : "min-h-[calc(100dvh-9rem)] md:min-h-[calc(100dvh-4rem)]",
+      )}
+    >
       <PageHeader
         title={t("voice.title")}
         subtitle={t("voice.subtitle")}
@@ -362,7 +391,7 @@ export function ConversationView() {
       )}
 
       {(phase === "live" || phase === "ending") && (
-        <div className="flex flex-1 flex-col">
+        <div className="flex min-h-0 flex-1 flex-col">
           <div className="mb-3 flex items-center gap-3">
             <span className={cn("relative flex size-3", muted && "opacity-40")}>
               <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-destructive opacity-60" />
@@ -411,9 +440,9 @@ export function ConversationView() {
       )}
 
       {phase === "typed" && (
-        <div className="flex flex-1 flex-col">
+        <div className="flex min-h-0 flex-1 flex-col">
           <p className="mb-3 rounded-lg border bg-card/50 px-3 py-2 text-sm text-muted-foreground">{t("voice.typedNote")}</p>
-          <div className="flex-1 space-y-3 overflow-y-auto rounded-xl border bg-card/50 p-3" aria-live="polite">
+          <div ref={typedLogRef} onScroll={typedLogOnScroll} className="min-h-0 flex-1 space-y-3 overflow-y-auto rounded-xl border bg-card/50 p-3" aria-live="polite">
             {typedMessages.length === 0 && <EmptyState title={t("chat.start")} className="border-0" />}
             {typedMessages.map((m) => (
               <div key={m.id} className={cn("flex flex-col", m.role === "user" ? "items-end" : "items-start")}>
@@ -440,7 +469,6 @@ export function ConversationView() {
               </div>
             ))}
             {sending && <div className="flex items-center gap-2 text-sm text-muted-foreground"><Spinner className="size-4" /> …</div>}
-            <div ref={bottomRef} />
           </div>
           <form
             className="mt-3 flex items-end gap-2"
@@ -518,12 +546,9 @@ export function ConversationView() {
 }
 
 function TranscriptLog({ turns, empty }: { turns: TranscriptTurn[]; empty: string }) {
-  const bottomRef = React.useRef<HTMLDivElement>(null);
-  React.useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [turns]);
+  const { ref, onScroll } = useStickToBottom(turns);
   return (
-    <div className="flex-1 space-y-3 overflow-y-auto rounded-xl border bg-card/50 p-3" aria-live="polite" data-testid="voice-transcript">
+    <div ref={ref} onScroll={onScroll} className="min-h-0 flex-1 space-y-3 overflow-y-auto rounded-xl border bg-card/50 p-3" aria-live="polite" data-testid="voice-transcript">
       {turns.length === 0 && <EmptyState title={empty} className="border-0" />}
       {turns.map((turn, i) => (
         <div key={i} className={cn("flex", turn.role === "user" ? "justify-end" : "justify-start")}>
@@ -538,7 +563,6 @@ function TranscriptLog({ turns, empty }: { turns: TranscriptTurn[]; empty: strin
           </div>
         </div>
       ))}
-      <div ref={bottomRef} />
     </div>
   );
 }

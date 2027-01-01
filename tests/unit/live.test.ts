@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildLiveSetup, getLiveConfig, mintLiveToken, summarizeConversation } from "@/lib/ai/live";
 import type { UsageEntry, UsageStore } from "@/lib/ai/generate";
 import { TranscriptBuilder } from "@/lib/live/transcript";
+import { isNearBottom } from "@/lib/live/scroll";
 import { base64ToBytes, bytesToBase64, downsampleToRate, floatToPcm16, pcm16ToFloat } from "@/lib/live/audio";
 
 function memoryStore() {
@@ -178,5 +179,27 @@ describe("summarizeConversation", () => {
     expect(summary?.mistakes).toHaveLength(1);
     expect(summary?.mistakes[0].original).toBe("I goes");
     expect(summary?.vocabulary).toHaveLength(1);
+  });
+});
+
+describe("isNearBottom (transcript auto-scroll)", () => {
+  it("is true when the content does not overflow the container", () => {
+    expect(isNearBottom({ scrollTop: 0, scrollHeight: 300, clientHeight: 400 })).toBe(true);
+  });
+
+  it("is true when scrolled exactly to the bottom", () => {
+    expect(isNearBottom({ scrollTop: 600, scrollHeight: 1000, clientHeight: 400 })).toBe(true);
+  });
+
+  it("is true within the near-bottom threshold", () => {
+    expect(isNearBottom({ scrollTop: 550, scrollHeight: 1000, clientHeight: 400 })).toBe(true);
+  });
+
+  it("is false when the user scrolled up to re-read", () => {
+    expect(isNearBottom({ scrollTop: 100, scrollHeight: 1000, clientHeight: 400 })).toBe(false);
+  });
+
+  it("respects a custom threshold", () => {
+    expect(isNearBottom({ scrollTop: 550, scrollHeight: 1000, clientHeight: 400 }, 10)).toBe(false);
   });
 });
