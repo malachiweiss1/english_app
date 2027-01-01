@@ -316,65 +316,23 @@ export interface ConversationReportEmail {
 /**
  * The per-session report email (plain text) sent to the owner's own inbox
  * after a conversation ends, so Muse can monitor practice from there.
- * `history` is the owner's saved sessions INCLUDING this one when the server
- * could load them; pass null when it could not — the aggregate section then
- * covers this session only and says so, rather than faking totals.
+ * Per the owner's request (2027-01-01) the BODY is the transcript only:
+ * the conversation turns, speaker-labelled, in order — no summary, no
+ * mistakes/corrections, no vocabulary and no aggregate stats (those remain
+ * available in the in-app summary and in buildClaudeExport). An empty
+ * transcript yields an empty body, and the sender skips such an email.
+ * `history` is kept in the signature for caller compatibility and is unused.
  */
 export function buildConversationReportEmail(
   session: ConversationSessionRecord,
-  history: ConversationSessionRecord[] | null,
+  _history: ConversationSessionRecord[] | null,
 ): ConversationReportEmail {
-  const summary = sessionSummary(session);
-  const hasSummary = Boolean(session.corrections);
+  void _history; // Kept for caller compatibility; the transcript-only body ignores it.
   const durationMinutes = Math.round(Math.max(0, session.duration_seconds || 0) / 60);
   const subject = `[English Journey] Conversation report · ${session.scenario} · ${durationMinutes} min · ${session.session_date}`;
 
-  const scenarioLabel = SCENARIO_LABELS_HE[session.scenario] ?? session.scenario;
-  const modeLabel = session.mode === "typed" ? "בהקלדה" : "קולית";
-  const lines: string[] = [];
-
-  lines.push(`דוח שיחה — English Journey · ${session.session_date} · ${scenarioLabel} · ${modeLabel} · ${durationMinutes} דקות`);
-  lines.push("");
-  lines.push("סיכום:");
-  lines.push(hasSummary && summary.summary_he ? summary.summary_he : "לא הופק סיכום לשיחה זו (כנראה הייתה קצרה מדי).");
-  lines.push("");
-
-  lines.push("טעויות עיקריות:");
-  if (hasSummary && summary.mistakes.length > 0) {
-    for (const m of summary.mistakes) {
-      lines.push(`- ${m.original} → ${m.corrected} (${m.category})`);
-      if (m.explanation) lines.push(`  ${m.explanation}`);
-    }
-  } else {
-    lines.push("- לא נרשמו טעויות.");
-  }
-  lines.push("");
-
-  lines.push("אוצר מילים:");
-  if (hasSummary && summary.vocabulary.length > 0) {
-    for (const v of summary.vocabulary) lines.push(`- ${v.word} — ${v.meaning_he} — ${v.example}`);
-  } else {
-    lines.push("- לא נרשמו מילים חדשות.");
-  }
-  lines.push("");
-
-  const aggregateSessions = history && history.length > 0 ? history : [session];
-  const stats = computeConversationStats(aggregateSessions, new Date(`${session.session_date}T12:00:00Z`));
-  lines.push("נתונים מצטברים (עד שיחה זו):");
-  if (!history || history.length === 0) {
-    lines.push("- הערה: ההיסטוריה המלאה לא הייתה זמינה בשרת — הנתונים להלן מתייחסים לשיחה זו בלבד.");
-  }
-  lines.push(...volumeLines(stats));
-  lines.push(...performanceLines(stats));
-  lines.push("");
-
-  lines.push("תמליל מלא:");
   const turns = sessionTranscript(session);
-  if (turns.length > 0) {
-    for (const turn of turns) lines.push(`${turn.role === "user" ? "Learner" : "Partner"}: ${turn.text}`);
-  } else {
-    lines.push("(אין תמליל)");
-  }
+  const lines = turns.map((turn) => `${turn.role === "user" ? "Learner" : "Partner"}: ${turn.text}`);
 
   return { subject, text: lines.join("\n") };
 }

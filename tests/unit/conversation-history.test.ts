@@ -5,7 +5,11 @@ import {
   computeConversationStats,
   type ConversationSessionRecord,
 } from "@/lib/live/history";
-import { gmailSmtpConfig, selectReportTransport } from "@/lib/ai/report-email";
+import {
+  gmailSmtpConfig,
+  selectReportTransport,
+  sendConversationReportEmail,
+} from "@/lib/ai/report-email";
 
 const NOW = new Date("2026-12-31T12:00:00Z");
 
@@ -180,28 +184,54 @@ describe("buildClaudeExport", () => {
 });
 
 describe("buildConversationReportEmail", () => {
-  it("builds the stable subject and a full body", () => {
+  it("builds the stable subject and a body that is the transcript only", () => {
     const { subject, text } = buildConversationReportEmail(FIXTURE[0], FIXTURE);
     expect(subject).toBe("[English Journey] Conversation report · free · 10 min · 2026-12-31");
-    expect(text).toContain("שיחה טובה על בית הספר.");
-    expect(text).toContain("I am go → I go (verb_tense)");
-    expect(text).toContain("commute — נסיעה לעבודה — I commute by bus.");
-    expect(text).toContain("Learner: Hello I am go to school");
-    expect(text).toContain("Partner: Hello! Where do you go to school?");
-    // Aggregates come from the full history passed in.
-    expect(text).toContain("סך הכול שיחות: 4");
-    expect(text).not.toContain("ההיסטוריה המלאה לא הייתה זמינה");
+    // Every transcript turn, speaker-labelled, in order — and nothing else.
+    expect(text).toBe(
+      "Learner: Hello I am go to school\nPartner: Hello! Where do you go to school?",
+    );
+    // No summary, mistakes/corrections, vocabulary or aggregate stats, even
+    // though the session and history passed in carry all of them.
+    expect(text).not.toContain("שיחה טובה על בית הספר.");
+    expect(text).not.toContain("verb_tense");
+    expect(text).not.toContain("→");
+    expect(text).not.toContain("commute");
+    expect(text).not.toContain("נסיעה לעבודה");
+    expect(text).not.toContain("סך הכול שיחות");
+    expect(text).not.toContain("סיכום");
+    expect(text).not.toContain("אוצר מילים");
   });
 
-  it("still produces a sensible email when there is no summary or history", () => {
+  it("is transcript-only also when there is no summary or history", () => {
     const { subject, text } = buildConversationReportEmail(FIXTURE[2], null);
     expect(subject).toBe("[English Journey] Conversation report · free · 4 min · 2026-12-29");
-    expect(text).toContain("לא הופק סיכום לשיחה זו");
-    expect(text).toContain("לא נרשמו טעויות.");
-    expect(text).toContain("Learner: Thanks");
-    // Aggregates fall back to this session only, and say so.
-    expect(text).toContain("ההיסטוריה המלאה לא הייתה זמינה בשרת");
-    expect(text).toContain("סך הכול שיחות: 1");
+    expect(text).toBe("Learner: Thanks\nPartner: You are welcome");
+    expect(text).not.toContain("לא הופק סיכום לשיחה זו");
+    expect(text).not.toContain("ההיסטוריה המלאה לא הייתה זמינה בשרת");
+    expect(text).not.toContain("סך הכול שיחות");
+  });
+
+  it("produces an empty body when the session has no transcript", () => {
+    const empty = session({ id: "s-empty", transcript: [] });
+    const { text } = buildConversationReportEmail(empty, null);
+    expect(text).toBe("");
+  });
+});
+
+describe("sendConversationReportEmail", () => {
+  it("sends nothing when the session has no transcript, even with a transport configured", async () => {
+    const saved = { ...process.env };
+    process.env.GMAIL_USER = "owner@example.com";
+    process.env.GMAIL_APP_PASSWORD = "abcdefghijklmnop";
+    try {
+      const empty = session({ id: "s-empty", transcript: [] });
+      // The guard runs before any transport is touched, so this resolves
+      // immediately with false instead of attempting an SMTP send.
+      await expect(sendConversationReportEmail(empty, null)).resolves.toBe(false);
+    } finally {
+      process.env = saved;
+    }
   });
 });
 

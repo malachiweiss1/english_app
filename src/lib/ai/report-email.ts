@@ -1,13 +1,18 @@
 import "server-only";
 import nodemailer from "nodemailer";
-import { buildConversationReportEmail, type ConversationSessionRecord } from "@/lib/live/history";
+import {
+  buildConversationReportEmail,
+  sessionTranscript,
+  type ConversationSessionRecord,
+} from "@/lib/live/history";
 
 /**
  * Best-effort per-session report email.
  *
- * After a conversation ends, the report (summary, mistakes, vocabulary,
- * aggregate stats, full transcript) is emailed to the owner's own address so
- * Muse can monitor practice volume and performance from his Gmail.
+ * After a conversation ends, the conversation transcript (and nothing else —
+ * no summary, mistakes, vocabulary or stats; see buildConversationReportEmail)
+ * is emailed to the owner's own address so Muse can read the conversation
+ * itself from his Gmail. A session with no transcript sends no email.
  *
  * Two transports, in priority order:
  *  1. "gmail" — the owner's own Gmail over SMTP with a Google App Password
@@ -141,6 +146,8 @@ export async function sendConversationReportEmail(
   session: ConversationSessionRecord,
   history: ConversationSessionRecord[] | null,
 ): Promise<boolean> {
+  // Transcript-only email: with no transcript there is nothing to send.
+  if (sessionTranscript(session).length === 0) return false;
   const transport = selectReportTransport(process.env);
   if (transport === "gmail") return sendViaGmail(session, history, process.env);
   if (transport === "resend") return sendViaResend(session, history);
